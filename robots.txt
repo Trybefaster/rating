@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://rating.panpro.agency/sitemap.xml
