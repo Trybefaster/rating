@@ -202,7 +202,7 @@ a.card:hover .more{text-decoration:underline}
 .concl ul{display:grid;gap:14px;margin-top:16px;font-size:16px;line-height:1.45}
 .concl li{display:flex;gap:12px}
 .concl li::before{content:"";flex:none;width:12px;height:12px;margin-top:6px;border-radius:50%;background:var(--ctx-d)}
-.concl .k-pd::before{background:var(--iris)}.concl .k-co::before{background:var(--pine)}.concl .k-ng::before{background:var(--brick)}
+.concl .k-pd::before{background:var(--iris)}.concl .k-co::before,.k-mg::before{background:var(--pine)}.concl .k-ng::before{background:var(--brick)}
 .concl .btns{flex-direction:column;margin-top:20px}
 .concl .btn{width:100%}
 .concl .note{margin-top:14px}
