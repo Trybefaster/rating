@@ -285,6 +285,7 @@ a.card:hover .more{text-decoration:underline}
 .rt{width:100%;border-collapse:collapse;font-size:15px;margin-top:22px}
 .rt th{padding:10px 8px;text-align:left;font-size:13px;font-weight:500;color:var(--mute);white-space:nowrap}
 .rt td{padding:10px 8px;vertical-align:middle}
+.rt .mst{display:none}
 .rt tbody tr{border-top:1px solid var(--line2);position:relative}
 .rt tbody tr:hover{background:var(--tint)}
 .rt .rk{font:600 19px/1 var(--fd);width:52px}
@@ -516,6 +517,9 @@ a.card:hover .more{text-decoration:underline}
  .rt .pl b{font-size:14px}
  .rt .pl .db{width:64px}
  .rt .nofp{display:flex;align-items:center;min-height:32px;padding-left:52px}
+ .igbt tbody tr{grid-template-areas:"rk co ix" ". st st"}
+ .igbt .num{display:none}
+ .igbt td.mst{display:block;grid-area:st;font-size:13px;line-height:1.45;color:var(--mute);padding-top:2px}
  .pt tbody tr{grid-template-areas:"co co ix"}
  .pt .ar{display:none!important}
  .promo{padding:18px}
