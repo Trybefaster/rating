@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block title %}Кабинет{% endblock %}
+{% block body %}
+<h1>Личный кабинет</h1>
+<p class="sub">{{ user.email }}</p>
+{% if saved == 'profil' %}<p class="lk-ok" role="status">Данные профиля сохранены.</p>{% endif %}
+<div class="lk-grid">
+<section class="lk-card">
+<h2>Мои компании</h2>
+{% if links %}<ul class="lk-list">{% for l in links %}<li><a href="/kabinet/kompaniya?e={{ l.entity }}"><b>{{ l.ent.name if l.ent else l.entity }}</b></a>
+<span class="lk-st lk-st-{{ l.status }}">{{ {'confirmed': 'доступ открыт', 'pending': 'на проверке', 'rejected': 'не подтверждено'}[l.status] }}</span>{% if l.ent %}<small>{{ l.ent.sector_title }}, {{ l.ent.rank }} место из {{ l.ent.n }}</small>{% endif %}</li>{% endfor %}</ul>
+{% else %}<p>Подтвердите компанию, чтобы загрузить логотип и фото первого лица и выбрать конкурентов.</p>{% endif %}
+<a class="btn btn-pine" href="/kabinet/kompaniya">Добавить свою компанию</a>
+</section>
+<form class="frm lk-card" method="post" action="/kabinet/profil">
+<h2>Профиль</h2><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="f-name">Имя и фамилия</label><input id="f-name" name="name" value="{{ user.name or '' }}" autocomplete="name">
+<label for="f-role">Должность</label><input id="f-role" name="role" value="{{ user.role or '' }}" autocomplete="organization-title">
+<label for="f-tel">Телефон, если удобно</label><input id="f-tel" name="phone" type="tel" value="{{ user.phone or '' }}" autocomplete="tel">
+<button class="btn" type="submit">Сохранить профиль</button>
+</form>
+</div>
+<section class="lk-card lk-mt">
+<h2>Мои заявки</h2>
+{% if reqs %}<ul class="lk-list">{% for r in reqs %}<li><b>№ {{ r.id }}. {{ {'correction': 'Уточнить данные', 'removal': 'Удаление из рейтинга', 'add_company': 'Добавить компанию'}[r.kind] }}</b>{% if r.ent %}: {{ r.ent.name }}{% elif r.payload.who %}: {{ r.payload.who }}{% endif %}
+<span class="lk-st lk-st-{{ r.status }}">{{ {'new': 'получена', 'in_work': 'в работе', 'done': 'выполнена', 'rejected': 'отклонена'}[r.status] }}</span><small>{{ r.created_at.strftime('%d.%m.%Y') }}{% if r.note %}. {{ r.note }}{% endif %}</small></li>{% endfor %}</ul>
+{% else %}<p class="note">Заявок пока нет.</p>{% endif %}
+<p class="lk-actions"><a class="btn btn-s" href="/utochnit">Уточнить данные</a><a class="btn btn-s" href="/udalenie">Запросить удаление</a><a class="btn btn-s" href="/dobavit">Добавить компанию в рейтинг</a></p>
+</section>
+{% endblock %}

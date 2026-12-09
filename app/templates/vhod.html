@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Вход{% endblock %}
+{% block body %}
+<div class="lk-narrow">
+<h1>Вход в личный кабинет</h1>
+<p class="sub">Пришлем на почту код из 6 цифр. Кабинет создается при первом входе.</p>
+<form class="frm lk-card" method="post" action="/vhod">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next or '' }}">
+{% if err %}<p class="frm-e" role="alert">{{ err }}</p>{% endif %}
+<label for="f-email">Корпоративная почта</label>
+<input id="f-email" name="email" type="email" required autocomplete="email" inputmode="email" value="{{ email or '' }}" placeholder="name@company.kz"{% if err %} aria-invalid="true"{% endif %}>
+<p class="note">Почта на домене компании открывает доступ к ее странице сразу. С другой почты проверим вручную.</p>
+<button class="btn btn-pine" type="submit">Получить код</button>
+</form></div>
+{% endblock %}

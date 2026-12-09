@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Личный кабинет компании{% endblock %}
+{% block body %}
+<div class="lk-hero"><div>
+<h1>Личный кабинет компании в рейтинге публичности</h1>
+<p class="sub">Для PR-директоров, маркетологов и первых лиц компаний из рейтинга.</p>
+<ol class="lk-steps">
+<li><b>Подтвердите компанию</b> корпоративной почтой: доступ откроется сразу.</li>
+<li><b>Загрузите логотип и фото первого лица</b>: появятся на сайте после проверки.</li>
+<li><b>Выберите 5 конкурентов</b> для сравнения в отчетах.</li>
+<li><b>Уточните данные</b> или запросите удаление страницы.</li>
+</ol></div>
+<form class="frm lk-card" method="post" action="/vhod">
+<h2>Вход по коду на почту</h2>
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="f-email">Корпоративная почта</label>
+<input id="f-email" name="email" type="email" required autocomplete="email" inputmode="email" placeholder="name@company.kz">
+<button class="btn btn-pine" type="submit">Получить код</button>
+<p class="note">Пароль не нужен: пришлем код из 6 цифр. Кабинет создается при первом входе.</p>
+</form></div>
+<p class="note lk-alt">Без входа: <a href="/utochnit">уточнить данные</a>, <a href="/udalenie">запросить удаление</a>, <a href="/dobavit">добавить компанию</a>.</p>
+{% endblock %}

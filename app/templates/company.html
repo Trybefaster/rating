@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% block title %}{{ ent.name }}{% endblock %}
+{% block body %}
+<nav aria-label="Вы здесь"><ol class="crumbs"><li><a href="/kabinet">Кабинет</a></li><li aria-current="page">{{ ent.name }}</li></ol></nav>
+<header class="ph"><h1>{{ ent.name }}</h1>
+<p class="sub">{{ ent.sector_title }}: {{ ent.rank }} место из {{ ent.n }}, индекс {{ ent.index }} из 100. <a href="{{ ent.url }}">Страница в рейтинге</a></p></header>
+{% if saved == 'media' %}<p class="lk-ok" role="status">Изображение получили: появится на сайте после проверки, обычно в течение рабочего дня.</p>{% endif %}
+{% if saved == 'konkurenty' %}<p class="lk-ok" role="status">Конкуренты сохранены.</p>{% endif %}
+{% if err %}<p class="frm-e" role="alert">{{ {'consent': 'Отметьте, что у компании есть право на публикацию изображения.', 'size': 'Файл пустой или больше 5 МБ. Загрузите PNG, JPG или WebP до 5 МБ.', 'format': 'Не получилось открыть файл как изображение. Загрузите PNG, JPG или WebP.', 'rate': 'Слишком много загрузок за час. Попробуйте позже.', 'many': 'Выберите не больше 5 конкурентов.'}.get(err, 'Не получилось. Попробуйте еще раз.') }}</p>{% endif %}
+{% if link.status != 'confirmed' %}
+<section class="lk-card"><h2>Доступ на проверке</h2><p>Почта {{ user.email }} не на домене компании, поэтому проверяем вручную: обычно в течение рабочего дня. Ответ придет на почту. Ускорить можно, войдя с корпоративной почты.</p></section>
+{% else %}
+<div class="lk-grid">
+<form class="frm lk-card" method="post" action="/kabinet/media" enctype="multipart/form-data">
+<h2>Логотип компании</h2><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="e" value="{{ ent.e }}"><input type="hidden" name="target" value="{{ ent.e }}">
+{% for m in media if m.entity == ent.e %}<p class="note">{{ 'На сайте' if m.status == 'approved' else 'На проверке' }}: загружен {{ m.created_at.strftime('%d.%m.%Y') }}.</p>{% endfor %}
+<label for="f-logo">Файл PNG, JPG или WebP до 5 МБ, лучше на прозрачном или белом фоне</label>
+<input id="f-logo" name="file" type="file" accept="image/png,image/jpeg,image/webp" required>
+<label for="f-src1">Источник для подписи на сайте</label><input id="f-src1" name="source" placeholder="Например: официальный сайт компании">
+<label class="frm-c"><input type="checkbox" name="consent" value="1" required> У компании есть право на этот логотип, разрешаем показать его в рейтинге</label>
+<button class="btn btn-pine" type="submit">Загрузить логотип</button>
+</form>
+{% if first %}
+<form class="frm lk-card" method="post" action="/kabinet/media" enctype="multipart/form-data">
+<h2>Фото первого лица: {{ first.name }}</h2><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="e" value="{{ ent.e }}"><input type="hidden" name="target" value="{{ first.e }}">
+{% for m in media if m.entity == first.e %}<p class="note">{{ 'На сайте' if m.status == 'approved' else 'На проверке' }}: загружено {{ m.created_at.strftime('%d.%m.%Y') }}.</p>{% endfor %}
+<label for="f-photo">Портрет: лицо крупно, от 400 пикселей по меньшей стороне</label>
+<input id="f-photo" name="file" type="file" accept="image/png,image/jpeg,image/webp" required>
+<label for="f-src2">Источник для подписи на сайте</label><input id="f-src2" name="source" placeholder="Например: пресс-служба компании">
+<label class="frm-c"><input type="checkbox" name="consent" value="1" required> Есть согласие человека на публикацию фото в рейтинге, права на фото у компании</label>
+<button class="btn btn-pine" type="submit">Загрузить фото</button>
+</form>
+{% endif %}
+</div>
+<form class="frm lk-card lk-mt" method="post" action="/kabinet/konkurenty">
+<h2>5 конкурентов для сравнения</h2><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="e" value="{{ ent.e }}">
+<p class="note">Сравнение с ними будет в отчетах и в полном доступе. Можно выбрать до 5 компаний отрасли.</p>
+<fieldset class="lk-checks"><legend class="vh">Конкуренты</legend>{% for c in same %}<label><input type="checkbox" name="c" value="{{ c.e }}"{% if c.e in comp %} checked{% endif %}> {{ c.name }} <small>{{ c.rank }} место</small></label>{% endfor %}</fieldset>
+<button class="btn" type="submit">Сохранить конкурентов</button>
+</form>
+{% endif %}
+<p class="lk-actions lk-mt"><a class="btn btn-s" href="/utochnit?e={{ ent.e }}">Уточнить данные</a><a class="btn btn-s" href="/udalenie?e={{ ent.e }}">Запросить удаление из рейтинга</a></p>
+{% endblock %}

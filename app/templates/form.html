@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block title %}{{ title }}{% endblock %}
+{% block body %}
+{% set miss = miss or [] %}
+<div class="frm-w">
+<form class="frm" method="post" action="/{{ slug }}" novalidate>
+<h1>{{ title }}</h1>
+<p class="sub">{{ lead }}</p>
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% if err %}<p class="frm-e" role="alert">{{ err }}</p>{% endif %}
+{% if ent %}<input type="hidden" name="e" value="{{ ent.e }}"><p class="lk-ent">{{ 'Компания' if ent.e.startswith('c:') else 'Человек' }}: <b>{{ ent.name }}</b> <a href="{{ ent.url }}">страница в рейтинге</a></p>
+{% elif kind == 'add_company' %}
+<label for="f-who">Название компании</label><input id="f-who" name="who" required value="{{ f.who or '' }}"{% if 'who' in miss %} aria-invalid="true"{% endif %}>
+<label for="f-site">Сайт компании</label><input id="f-site" name="site" required inputmode="url" value="{{ f.site or '' }}" placeholder="company.kz"{% if 'site' in miss %} aria-invalid="true"{% endif %}>
+<label for="f-sector">Отрасль</label><input id="f-sector" name="sector" value="{{ f.sector or '' }}" placeholder="Например: страхование">
+{% else %}
+<label for="f-who">Название компании или имя и фамилия</label><input id="f-who" name="who" required value="{{ f.who or '' }}"{% if 'who' in miss %} aria-invalid="true"{% endif %}>
+{% endif %}
+<label for="f-name">Ваши имя и фамилия</label><input id="f-name" name="name" required autocomplete="name" value="{{ f.name or (user.name if user else '') or '' }}"{% if 'name' in miss %} aria-invalid="true"{% endif %}>
+<label for="f-role">Должность</label><input id="f-role" name="role" required autocomplete="organization-title" value="{{ f.role or (user.role if user else '') or '' }}"{% if 'role' in miss %} aria-invalid="true"{% endif %}>
+{% if user %}<p class="note">Ответ придет на {{ user.email }}.</p>{% else %}
+<label for="f-mail">Корпоративная почта</label><input id="f-mail" name="email" type="email" required autocomplete="email" value="{{ f.email or '' }}" aria-describedby="f-mail-h"{% if 'email' in miss %} aria-invalid="true"{% endif %}>
+<p class="note" id="f-mail-h">Почта на домене компании ускоряет проверку.</p>{% endif %}
+<label for="f-tel">Телефон, если удобно</label><input id="f-tel" name="phone" type="tel" autocomplete="tel" value="{{ f.phone or '' }}">
+{% if kind == 'removal' %}<label for="f-why">Основание</label><textarea id="f-why" name="why" rows="4" required{% if 'why' in miss %} aria-invalid="true"{% endif %}>{{ f.why or '' }}</textarea>
+{% elif kind == 'correction' %}<label for="f-text">Что исправить</label><textarea id="f-text" name="text" rows="5" required{% if 'text' in miss %} aria-invalid="true"{% endif %}>{{ f.text or '' }}</textarea>
+{% else %}<label for="f-text">Комментарий, если нужно</label><textarea id="f-text" name="text" rows="3">{{ f.text or '' }}</textarea>{% endif %}
+<label class="frm-c"><input type="checkbox" name="ok" value="1" required> {% if kind == 'removal' %}Я представляю эту компанию или являюсь этим человеком. {% endif %}Согласен на обработку указанных данных для рассмотрения заявки по <a href="/politika" target="_blank">правилам обработки данных</a></label>
+<button class="btn btn-pine" type="submit">Отправить заявку</button>
+</form>
+<aside class="frm-a"><h2>Как работаем</h2><ol class="frm-s">
+{% if kind == 'removal' %}<li>Проверяем, что запрос от самой компании или от самого человека: почта на домене компании или звонок по официальному телефону.</li><li>Отвечаем в течение 3 рабочих дней.</li><li>Удаляем страницу в ближайшее обновление сайта.</li>
+{% elif kind == 'correction' %}<li>Проверяем ошибку по публикациям.</li><li>Отвечаем в течение 10 рабочих дней.</li><li>Исправляем в ближайшее обновление. Индекс по просьбе не меняется: он считается для всех одинаково.</li>
+{% else %}<li>Собираем публикации о компании за полгода.</li><li>Показываем предварительное место.</li><li>Включаем в рейтинг в ближайшее обновление.</li>{% endif %}
+</ol><p class="note">Вопросы: <a href="mailto:fedor@panpro.agency">fedor@panpro.agency</a>.</p></aside>
+</div>
+{% endblock %}

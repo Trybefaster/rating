@@ -1,0 +1,6 @@
+[Unit]
+Description=Рейтинг публичности: обновление кабинета из GitHub
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+ExecStart=/opt/rating/ops/update.sh

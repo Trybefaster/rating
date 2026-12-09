@@ -1,0 +1,29 @@
+{
+	email fedor@panpro.agency
+}
+
+lk.rating.panpro.agency {
+	encode zstd gzip
+	request_body {
+		max_size 8MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	log {
+		output file /data/access.log {
+			roll_size 20MiB
+			roll_keep 5
+			roll_keep_for 336h
+		}
+	}
+	reverse_proxy app:8000
+}
+
+# По IP-адресу (до настройки DNS): только знак, что сервер работает
+http:// {
+	respond "Рейтинг публичности: сервер работает" 200
+}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block title %}Заявки{% endblock %}
+{% block body %}
+<h1>Заявки и проверки</h1>
+<p class="sub">Пользователей: {{ stats.users }}. Открытых заявок: {{ stats.open_reqs }}. Компаний на проверке: {{ stats.pend_links }}. Изображений на проверке: {{ stats.pend_media }}. <a href="/admin/export.csv">Выгрузить заявки в CSV</a></p>
+<section class="lk-mt"><h2>Изображения</h2>
+{% if media %}<div class="lk-media">{% for m in media %}<article class="lk-card" id="m{{ m.id }}"><img src="/admin/media/{{ m.id }}/file" alt="{{ 'Логотип' if m.kind == 'logo' else 'Фото' }}: {{ m.ent.name if m.ent else m.entity }}" width="160" height="160" loading="lazy">
+<p><b>{{ m.ent.name if m.ent else m.entity }}</b>, {{ 'логотип' if m.kind == 'logo' else 'фото' }}<br><small>{{ m.email or 'агентство' }}, {{ m.created_at.strftime('%d.%m.%Y') }}. Источник: {{ m.source or 'не указан' }}</small></p>
+<p><span class="lk-st lk-st-{{ m.status }}">{{ {'pending': 'на проверке', 'approved': 'на сайте', 'rejected': 'отклонено', 'replaced': 'заменено'}[m.status] }}</span></p>
+{% if m.status == 'pending' %}<form method="post" action="/admin/media/{{ m.id }}" class="lk-actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-s btn-pine" name="status" value="approved">Показать на сайте</button><button class="btn btn-s" name="status" value="rejected">Отклонить</button></form>{% endif %}
+</article>{% endfor %}</div>{% else %}<p class="note">Изображений пока нет.</p>{% endif %}
+</section>
+<section class="lk-mt"><h2>Связь с компаниями</h2>
+{% if links %}<div class="lk-tw"><table class="lk-tbl"><thead><tr><th scope="col">Компания</th><th scope="col">Кто</th><th scope="col">Как подтверждено</th><th scope="col">Статус</th><th scope="col">Действие</th></tr></thead><tbody>
+{% for l in links %}<tr id="l{{ l.id }}"><td>{{ l.ent.name if l.ent else l.entity }}</td><td>{{ l.email }}<br><small>{{ l.name or '' }}{% if l.role %}, {{ l.role }}{% endif %}</small></td><td>{{ 'почта на домене компании' if l.method == 'domain' else 'вручную' }}</td>
+<td><span class="lk-st lk-st-{{ l.status }}">{{ {'confirmed': 'открыт', 'pending': 'на проверке', 'rejected': 'отказано'}[l.status] }}</span></td>
+<td>{% if l.status == 'pending' %}<form method="post" action="/admin/link/{{ l.id }}" class="lk-actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-s btn-pine" name="status" value="confirmed">Открыть доступ</button><button class="btn btn-s" name="status" value="rejected">Отказать</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="note">Пока никто не подтверждал компанию.</p>{% endif %}
+</section>
+<section class="lk-mt"><h2>Заявки</h2>
+{% if reqs %}{% for r in reqs %}<article class="lk-card lk-req" id="r{{ r.id }}">
+<h3>№ {{ r.id }}. {{ {'correction': 'Уточнить данные', 'removal': 'Удаление из рейтинга', 'add_company': 'Добавить компанию'}[r.kind] }}: {{ r.ent.name if r.ent else (r.payload.who or '') }}</h3>
+<p><small>{{ r.created_at.strftime('%d.%m.%Y %H:%M') }}, {{ r.email }}, почта на домене компании: {{ 'да' if r.domain_match else 'нет' }}</small></p>
+<dl class="lk-dl">{% for k, v in r.payload.items() %}<dt>{{ {'who': 'Кто', 'name': 'Заявитель', 'role': 'Должность', 'phone': 'Телефон', 'text': 'Текст', 'why': 'Основание', 'site': 'Сайт', 'sector': 'Отрасль'}.get(k, k) }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
+<form method="post" action="/admin/request/{{ r.id }}" class="frm lk-inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="n{{ r.id }}">Заметка</label><input id="n{{ r.id }}" name="note" value="{{ r.note or '' }}">
+<div class="lk-actions">{% for st, lb in [('in_work', 'В работу'), ('done', 'Выполнено'), ('rejected', 'Отклонить')] %}<button class="btn btn-s{% if r.status == st %} btn-pine{% endif %}" name="status" value="{{ st }}">{{ lb }}</button>{% endfor %}</div>
+</form></article>{% endfor %}{% else %}<p class="note">Заявок пока нет.</p>{% endif %}
+</section>
+{% endblock %}

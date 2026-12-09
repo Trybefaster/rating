@@ -1,0 +1,52 @@
+# Личный кабинет рейтинга публичности: база, приложение и Caddy (HTTPS).
+# Секреты лежат только на сервере в /opt/rating/.env (создает ops/bootstrap.sh), в репозитории их нет.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lk
+      POSTGRES_DB: lk
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    shm_size: 128mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lk -d lk"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  app:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://lk:${DB_PASSWORD}@db:5432/lk
+      MEDIA_DIR: /data/media
+      STATE_DIR: /state
+      APP_VERSION: ${APP_VERSION:-dev}
+    volumes:
+      - media:/data/media
+      - ./state:/state:ro
+    depends_on:
+      db:
+        condition: service_healthy
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+volumes:
+  pgdata: {}
+  media: {}
+  caddy_data: {}
+  caddy_config: {}

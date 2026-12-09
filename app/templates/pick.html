@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Моя компания{% endblock %}
+{% block body %}
+<div class="lk-narrow">
+<h1>Выберите свою компанию</h1>
+<p class="sub">Если почта на домене компании, доступ откроется сразу. Иначе проверим вручную и напишем на почту.</p>
+<form class="frm lk-card" method="post" action="/kabinet/kompaniya">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% if err %}<p class="frm-e" role="alert">{{ err }}</p>{% endif %}
+<label for="f-e">Компания</label>
+<select id="f-e" name="e" required class="lk-sel"><option value="">Выберите из списка</option>
+{% for s in sectors %}<optgroup label="{{ s.title }}">{% for c in companies if c.sector == s.id %}<option value="{{ c.e }}"{% if pre and pre.e == c.e %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</optgroup>{% endfor %}
+</select>
+<button class="btn btn-pine" type="submit">Подтвердить компанию</button>
+<p class="note">Компании нет в рейтинге? <a href="/dobavit">Добавить компанию</a>.</p>
+</form></div>
+{% endblock %}

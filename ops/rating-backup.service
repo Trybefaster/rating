@@ -1,0 +1,6 @@
+[Unit]
+Description=Рейтинг публичности: копия базы и изображений
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/opt/rating/ops/backup.sh

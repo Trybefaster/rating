@@ -1,0 +1,7 @@
+[Unit]
+Description=Рейтинг публичности: проверка обновлений каждые 2 минуты
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+[Install]
+WantedBy=timers.target
