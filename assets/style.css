@@ -240,7 +240,7 @@ a.card:hover .more{text-decoration:underline}
 .ins .bigmv{display:flex;align-items:center;gap:14px}
 .ins .bigmv .mv{font:700 32px/1 var(--fd)}
 .race{display:grid;gap:8px;font-size:14px}
-.race span{display:grid;grid-template-columns:minmax(0,8em) minmax(0,1fr) 2em;align-items:center;gap:10px}
+.race>span{display:grid;grid-template-columns:minmax(0,8em) minmax(0,1fr) 2em;align-items:center;gap:10px}
 .race .rn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .race b{text-align:right}
 .race .ht{background:var(--mist)}
@@ -459,7 +459,8 @@ a.card:hover .more{text-decoration:underline}
  .igc-m{display:flex;flex-wrap:wrap;gap:12px}
  .igc .rk{width:24px}
  .igc .who{flex:1 1 calc(100% - 190px);min-width:0}
- .igc .igm{flex:1 1 28%;min-width:0}
+ .igc .igm{flex:1 1 auto;min-width:0}
+ .igm span{white-space:nowrap}
  .igd{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:760px){
@@ -539,3 +540,29 @@ a.card:hover .more{text-decoration:underline}
 @media (prefers-reduced-motion:no-preference){.dd>summary .ui,.acc>summary .ui{transition:transform .15s}}
 @media print{.hd,.ft,.stick,.btns,.jump{display:none}}
 .sec-h .more{min-height:44px}
+
+/* плашка «Откуда данные» и форма запроса на удаление */
+.srcn{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin:36px 0 8px;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--tint)}
+.srcn p{flex:1 1 420px;font-size:15px;color:var(--mute);line-height:1.5}
+.srcn b{color:var(--ink)}
+.frm-w{display:grid;grid-template-columns:minmax(0,600px) minmax(0,1fr);gap:40px;align-items:start;margin:18px 0 40px}
+.frm{display:flex;flex-direction:column;gap:6px}
+.frm fieldset{border:0;margin:0 0 8px;padding:0}
+.frm legend,.frm>label{font-weight:600;font-size:15px;margin-top:10px}
+.frm-r{display:flex;gap:22px;margin-top:8px}
+.frm-r label{display:flex;gap:8px;align-items:center;min-height:44px;font-weight:400}
+.frm input:not([type=radio]):not([type=checkbox]),.frm textarea{width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--ctx-d);border-radius:10px;background:#fff;font:inherit;font-size:17px}
+.frm textarea{min-height:110px;resize:vertical}
+.frm input:focus-visible,.frm textarea:focus-visible{outline:3px solid var(--iris);outline-offset:1px}
+.frm [aria-invalid=true]{border-color:var(--brick)}
+.frm input[type=radio],.frm input[type=checkbox]{width:22px;height:22px;accent-color:var(--pine);flex:none}
+.frm-c{display:flex;gap:10px;align-items:flex-start;margin:14px 0 6px;font-size:15px;line-height:1.45}
+.frm-e{color:var(--brick);font-weight:600;font-size:15px}
+.frm .btn{align-self:flex-start;margin-top:8px}
+.frm-a{padding:20px 22px;border-radius:var(--r);background:var(--mist)}
+.frm-a h2{font-size:20px;margin-bottom:10px}
+.frm-s{list-style:decimal;padding-left:20px;margin-bottom:12px}
+.frm-s li{margin:6px 0}
+@media (max-width:760px){.frm-w{grid-template-columns:1fr;gap:24px}.srcn{margin-top:28px}.srcn .btn{width:100%;justify-content:center}}
+
+@media (max-width:370px){.igm span{font-size:12px}.igc-m{gap:10px}}

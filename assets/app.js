@@ -3,31 +3,53 @@
   'use strict';
   var TYPES = { c: 'компания', p: 'человек', s: 'отрасль' };
   var data = null, loading = null;
-  function norm(s) { return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[«»"'().,/]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function norm(s) { return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[«»"'().,/\-–]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  /* «Звуковой скелет» слова: латиница и кириллица сводятся к одному виду, чтобы «Халык» находил Halyk, «Фридом» - Freedom */
+  var CYR = { 'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ж': 'j', 'з': 'z', 'и': 'i', 'й': 'i', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'h', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'sh', 'ъ': '', 'ы': 'i', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya', 'қ': 'k', 'ғ': 'g', 'ү': 'u', 'ұ': 'u', 'ө': 'o', 'ә': 'a', 'і': 'i', 'ң': 'n', 'һ': 'h' };
+  function skel(w) {
+    return w.replace(/[а-яәіңғүұқөһ]/g, function (c) { return CYR[c] || ''; })
+      .replace(/zh/g, 'j').replace(/kh/g, 'h').replace(/ee|ea/g, 'i').replace(/oo|ou/g, 'u').replace(/ph/g, 'f').replace(/w/g, 'v').replace(/q/g, 'k').replace(/x/g, 'ks')
+      .replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/ay|ey|ai/g, 'ei').replace(/y/g, 'i').replace(/([a-z])\1+/g, '$1').replace(/[^a-z0-9]/g, '');
+  }
   function load() {
     if (data) return Promise.resolve(data);
     if (!loading) {
       loading = fetch('/assets/search.json').then(function (r) { return r.json(); }).then(function (j) {
-        j.forEach(function (x) { x.k = norm(x.n + ' ' + (x.a || '')); x.kd = norm(x.d || ''); });
+        j.forEach(function (x) { x.k = norm(x.n + ' ' + (x.a || '')); x.kd = norm(x.d || ''); x.w = x.k.split(' '); x.ws = x.w.map(skel); x.nw = norm(x.n).split(' ').length; });
         data = j; return j;
       }).catch(function () { loading = null; return []; });
     }
     return loading;
   }
+  /* Поиск по словам: каждое слово запроса ищем в начале любого слова названия.
+     У людей фамилия важнее имени: «Ким» найдет сначала Вячеслава Кима, а не того, у кого имя на «Ким».
+     Порядок: точное слово, начало слова, то же слово в другой раскладке («Халык» = Halyk), часть слова, описание;
+     при равенстве ближе совпадение по длине, затем место в рейтинге. */
   function find(q) {
-    q = norm(q);
-    if (!q || !data) return [];
+    var toks = norm(q).split(' ').filter(Boolean);
+    if (!toks.length || !data) return [];
     var res = [];
     data.forEach(function (x, i) {
-      var p = x.k.indexOf(q), sc = -1;
-      if (p === 0) sc = 0;
-      else if (p > 0 && x.k.charAt(p - 1) === ' ') sc = 1;
-      else if (p > 0) sc = 2;
-      else if (x.kd.indexOf(q) >= 0 && q.length > 2) sc = 3;
-      if (sc >= 0) res.push([sc, x.t === 's' ? 0 : 1, i, x]);
+      var total = 0, cov = 0, wl = 0;
+      for (var j = 0; j < toks.length; j++) {
+        var t = toks[j], ts = skel(t), best = -1, bl = 0;
+        for (var w = 0; w < x.w.length; w++) {
+          var word = x.w[w], s = -1;
+          if (word === t) s = 0;
+          else if (word.indexOf(t) === 0) s = (x.t === 'p' && w === 0 && x.nw > 1) ? 2 : 1;
+          else if (t.length > 2 && x.ws[w] && x.ws[w].indexOf(ts) === 0 && ts.length > 2) s = 3;
+          else if (t.length > 2 && word.indexOf(t) > 0) s = 4;
+          if (s >= 0 && (best < 0 || s < best || (s === best && word.length < bl))) { best = s; bl = word.length; }
+        }
+        if (best < 0) {
+          if (t.length > 2 && x.kd.indexOf(t) >= 0) { best = 6; bl = x.kd.length; } else return;
+        }
+        total += best; cov += t.length; wl += bl;
+      }
+      res.push([total, wl ? -(cov / wl) : 0, x.t === 's' ? 0 : 1, i, x]);
     });
-    res.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]; });
-    return res.slice(0, 8).map(function (r) { return r[3]; });
+    res.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]; });
+    return res.slice(0, 8).map(function (r) { return r[4]; });
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function setup(box) {
@@ -69,6 +91,38 @@
     if (btn) btn.addEventListener('click', function () { load().then(function () { hits = find(inp.value); if (hits.length) go(0); else { inp.focus(); render(); } }); });
   }
   [].forEach.call(document.querySelectorAll('[data-search]'), setup);
+
+  /* форма запроса на удаление: поля из адреса страницы, проверка и письмо на почту агентства */
+  var rf = document.querySelector('form[data-removal]');
+  if (rf) {
+    var qs = {};
+    location.search.replace(/^\?/, '').split('&').forEach(function (kv) { if (!kv) return; var i = kv.indexOf('='); try { qs[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); } catch (x) {} });
+    var F = rf.elements;
+    if (qs.n) F.who.value = qs.n;
+    if (qs.u) F.page.value = qs.u;
+    if (qs.t === 'p') { [].forEach.call(rf.querySelectorAll('input[name=kind]'), function (r) { r.checked = r.value === 'p'; }); }
+    rf.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var bad = null;
+      [].forEach.call(rf.querySelectorAll('[required]'), function (el) {
+        var ok = el.type === 'checkbox' ? el.checked : el.checkValidity() && String(el.value).trim() !== '';
+        if (el.type !== 'checkbox') el.setAttribute('aria-invalid', ok ? 'false' : 'true');
+        if (!ok && !bad) bad = el;
+      });
+      var err = rf.querySelector('[data-err]');
+      if (bad) { err.hidden = false; bad.focus(); return; }
+      err.hidden = true;
+      var kind = rf.querySelector('input[name=kind]:checked').value === 'p' ? 'человека' : 'компании';
+      var subj = 'Запрос на удаление из рейтинга публичности: ' + F.who.value.trim();
+      var body = ['Здравствуйте! Прошу удалить из рейтинга страницу ' + kind + '.', '',
+        'Кого удалить: ' + F.who.value.trim(), 'Страница: ' + (F.page.value.trim() || 'не указана'),
+        'Заявитель: ' + F.name.value.trim() + ', ' + F.role.value.trim(), 'Почта: ' + F.mail.value.trim(), 'Телефон: ' + (F.tel.value.trim() || 'не указан'), '',
+        'Основание: ' + F.why.value.trim(), '', 'Подтверждаю, что представляю эту компанию или являюсь этим человеком.'].join('\n');
+      try { ym(114856140, 'reachGoal', 'removal_request'); } catch (x) {}
+      location.href = 'mailto:' + rf.getAttribute('action').replace(/^mailto:/, '') + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body);
+      rf.querySelector('[data-sent]').hidden = false;
+    });
+  }
 
   /* выпадающие панели: закрыть по клику мимо и по Escape */
   var dds = document.querySelectorAll('details.dd, details.mnav');
