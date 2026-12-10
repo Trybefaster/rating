@@ -649,6 +649,16 @@ def admin_ig(req: Request, iid: int, status: str = Form(""), csrf: str = Form(""
     return redirect("/admin#ig" + str(iid))
 
 
+@app.get("/api/public/ig_queue.json")
+def public_ig_queue():
+    """Открытые ники, которые люди сами добавили в Instagram-рейтинг с согласием на показ. Только ники, без имен и почты.
+    Читает ночная задача по расписанию: новые ники собирает, ники, которых здесь больше нет (убраны по просьбе), снимает с сайта."""
+    rows = q("select handle, source, created_at from ig_requests where status not in ('removed', 'rejected') order by id")
+    return JSONResponse({"handles": [{"h": r["handle"], "src": r["source"]} for r in rows],
+                         "updated": rows[-1]["created_at"].isoformat(timespec="seconds") if rows else None},
+                        headers={"Cache-Control": "no-store"})
+
+
 @app.get("/admin/ig.json")
 def admin_ig_json(req: Request, status: str = "new"):
     """Список аккаунтов для сбора: читает задача по расписанию из браузера администратора."""

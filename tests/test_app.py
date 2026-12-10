@@ -215,6 +215,8 @@ def test_ig_add_form():
         row = q("select * from ig_requests where handle='some.user_1'", one=True)
         assert row["source"] == "tryberegular" and row["status"] == "new"
         assert q("select count(*) n from crm_outbox where kind='ig_add'", one=True)["n"] == 1
+        pub = c.get("/api/public/ig_queue.json").json()
+        assert pub["handles"] == [{"h": "some.user_1", "src": "tryberegular"}] and "email" not in str(pub) and "Тест" not in str(pub)
         assert c.get("/admin/ig.json").status_code == 403
         assert login(c, "fedor@panpro.agency").status_code == 303
         lst = c.get("/admin/ig.json").json()
