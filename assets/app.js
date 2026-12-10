@@ -169,3 +169,32 @@
     });
   });
 })();
+
+// логотипы и фото, которые компании загрузили в личном кабинете и модератор одобрил; работает, когда у <html> есть data-lk
+(function(){var lk=document.documentElement.getAttribute('data-lk');if(!lk||!window.fetch)return;
+var els=document.querySelectorAll('.mono[data-e]');if(!els.length)return;
+fetch(lk+'/api/public/media.json',{credentials:'omit'}).then(function(r){return r.ok?r.json():{};}).then(function(m){
+els.forEach(function(el){var e=m[el.getAttribute('data-e')];if(!e)return;
+var x=el.classList.contains('mono-c')?(e.logo||e.photo):(e.photo||e.logo);
+if(!x||!/^https:\/\//.test(x.url||''))return;
+var im=new Image();im.alt='';im.decoding='async';
+im.onload=function(){el.textContent='';el.appendChild(im);el.classList.add('mono-i');el.title='Источник: '+(x.source||'загружено компанией');
+if(el.closest('.ctitle')){var n=document.querySelector('.srcn p');if(n){var s=n.querySelector('.srcn-i');if(!s){s=document.createElement('span');s.className='srcn-i';n.appendChild(s);}
+s.textContent=(el.classList.contains('mono-c')?'Логотип':'Фото')+': загружено компанией в личном кабинете';}}};
+im.src=x.url;});}).catch(function(){});})();
+
+// карта отрасли: при наведении, фокусе или касании круг подсвечивается и рядом видно, что это за компания
+document.querySelectorAll('.bub-w').forEach(function(w){
+var p=w.querySelector('.bub-p'),t=w.querySelector('.bub-tt');if(!p||!t)return;var cur=null;
+function show(b){if(cur&&cur!==b)cur.classList.remove('on');cur=b;b.classList.add('on');p.classList.add('dim');
+t.textContent='';var n=document.createElement('b');n.textContent=b.getAttribute('data-n')||'';var i=document.createElement('span');i.textContent=b.getAttribute('data-i')||'';t.appendChild(n);t.appendChild(i);t.hidden=false;
+var wr=w.getBoundingClientRect(),br=b.getBoundingClientRect(),cx=br.left+br.width/2-wr.left,top=br.top-wr.top,bot=br.bottom-wr.top,tw=t.offsetWidth,th=t.offsetHeight;
+t.style.left=Math.max(4,Math.min(wr.width-tw-4,cx-tw/2))+'px';t.style.top=(top-th-10<0?bot+10:top-th-10)+'px';}
+function hide(){if(cur)cur.classList.remove('on');cur=null;p.classList.remove('dim');t.hidden=true;}
+p.querySelectorAll('a.b').forEach(function(b){
+b.addEventListener('mouseenter',function(){show(b);});b.addEventListener('mouseleave',hide);
+b.addEventListener('focus',function(){show(b);});b.addEventListener('blur',function(){if(cur===b)hide();});
+b.addEventListener('pointerdown',function(e){b._t=e.pointerType!=='mouse';b._was=cur===b;});
+b.addEventListener('click',function(e){if(b._t&&!b._was){e.preventDefault();show(b);}b._t=false;});});
+document.addEventListener('click',function(e){if(cur&&!p.contains(e.target))hide();});
+window.addEventListener('scroll',function(){if(cur&&document.activeElement!==cur)hide();},{passive:true});});

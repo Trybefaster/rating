@@ -106,6 +106,10 @@ main{display:block;min-height:50vh}
 .mono-s{width:30px;height:30px;font-size:11px;border-radius:8px}
 .mono-f.mono-s,.mono-p.mono-s{border-radius:50%}
 .mono-l{width:64px;height:64px;font-size:20px;border-radius:16px}
+.mono-i{background:#fff;overflow:hidden;outline:1px solid var(--line);outline-offset:-1px}
+.mono-i img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
+.mono-c.mono-i img{object-fit:contain;padding:12%}
+.srcn-i{display:block;margin-top:6px;font-size:14px}
 .mono-f.mono-l,.mono-p.mono-l{border-radius:50%}
 
 /* движение */
@@ -568,7 +572,13 @@ a.card:hover .more{text-decoration:underline}
 @media (max-width:370px){.igm span{font-size:12px}.igc-m{gap:10px}}
 /* карта отрасли: пузырьковая диаграмма */
 .bub .sub{margin-top:6px;max-width:780px;font-size:15px}
-.bub-w{display:grid;grid-template-columns:20px minmax(0,1fr);gap:0 6px;margin-top:16px}
+.bub-w{position:relative;display:grid;grid-template-columns:20px minmax(0,1fr);gap:0 6px;margin-top:16px}
+.bub-tt{position:absolute;z-index:6;pointer-events:none;max-width:250px;background:var(--ink);color:#fff;border-radius:10px;padding:8px 11px;font-size:13px;line-height:1.35;box-shadow:0 6px 18px rgba(23,36,30,.22)}
+.bub-tt b{display:block;font-size:14px;font-weight:600}
+.bub-tt span{color:#D5DFD9}
+.bub-p.dim a.b{opacity:.35}
+.bub-p.dim .lb{opacity:.35}
+.bub-p.dim a.b.on{opacity:1;background:var(--pine);box-shadow:0 0 0 2px var(--pine-d),0 0 0 4px #fff;z-index:5}
 .bub-yt{writing-mode:vertical-rl;transform:rotate(180deg);font-size:13px;color:var(--mute);text-align:center;align-self:center}
 .bub-p{position:relative;height:420px;border-left:1px solid var(--ctx-d);border-bottom:1px solid var(--ctx-d);overflow:hidden}
 .bub-p .mx{position:absolute;top:0;bottom:0;border-left:1px dashed var(--ctx-d)}
