@@ -566,3 +566,24 @@ a.card:hover .more{text-decoration:underline}
 @media (max-width:760px){.frm-w{grid-template-columns:1fr;gap:24px}.srcn{margin-top:28px}.srcn .btn{width:100%;justify-content:center}}
 
 @media (max-width:370px){.igm span{font-size:12px}.igc-m{gap:10px}}
+/* карта отрасли: пузырьковая диаграмма */
+.bub .sub{margin-top:6px;max-width:780px;font-size:15px}
+.bub-w{display:grid;grid-template-columns:20px minmax(0,1fr);gap:0 6px;margin-top:16px}
+.bub-yt{writing-mode:vertical-rl;transform:rotate(180deg);font-size:13px;color:var(--mute);text-align:center;align-self:center}
+.bub-p{position:relative;height:420px;border-left:1px solid var(--ctx-d);border-bottom:1px solid var(--ctx-d);overflow:hidden}
+.bub-p .mx{position:absolute;top:0;bottom:0;border-left:1px dashed var(--ctx-d)}
+.bub-p .my{position:absolute;left:0;right:0;border-top:1px dashed var(--ctx-d)}
+.bub-p .q{position:absolute;font-size:12px;line-height:1.3;color:var(--mute);max-width:40%;pointer-events:none}
+.bub-p .q1{top:6px;right:10px;text-align:right}.bub-p .q2{top:6px;left:48px}.bub-p .q3{bottom:6px;left:10px}.bub-p .q4{bottom:6px;right:10px;text-align:right}
+.bub-p .yt{position:absolute;left:6px;transform:translateY(50%);font-size:12px;color:var(--mute);pointer-events:none}
+.bub-p a.b{position:absolute;width:var(--d);height:var(--d);transform:translate(-50%,50%);border-radius:50%;background:rgba(78,151,123,.5);box-shadow:0 0 0 1.5px var(--pine-m),0 0 0 3px #fff;z-index:1}
+.bub-p a.b:hover,.bub-p a.b:focus-visible{background:var(--pine);z-index:4}
+.bub-p .lb{position:absolute;left:calc(var(--x) + var(--o));transform:translateY(50%);font-size:13px;font-weight:600;line-height:1.2;white-space:nowrap;color:var(--ink);text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;pointer-events:none;z-index:3}
+.bub-p .lb.l{left:calc(var(--x) - var(--o));transform:translate(-100%,50%)}
+.bub-x{position:relative;height:18px;font-size:12px;color:var(--mute);margin-top:4px}
+.bub-x span{position:absolute;transform:translateX(-50%)}
+.bub-x span:first-child{transform:none}.bub-x span:last-child{transform:translateX(-100%)}
+.bub-xt{text-align:center;font-size:13px;color:var(--mute);margin-top:2px}
+.bub-d{margin-top:14px}
+.bub-d summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;font-weight:600;color:var(--pine)}
+@media (max-width:600px){.bub-p{height:340px}.bub-p a.b{width:calc(var(--d) * .6);height:calc(var(--d) * .6)}.bub-p .lb{left:calc(var(--x) + var(--o) * .6);font-size:12px}.bub-p .lb.l{left:calc(var(--x) - var(--o) * .6)}.bub-p .lb.s{display:none}.bub-p .q{font-size:11px;max-width:44%}.bub-p .q2{left:40px}}
