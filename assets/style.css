@@ -597,3 +597,13 @@ a.card:hover .more{text-decoration:underline}
 .bub-d{margin-top:14px}
 .bub-d summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;font-weight:600;color:var(--pine)}
 @media (max-width:600px){.bub-p{height:340px}.bub-p a.b{width:calc(var(--d) * .6);height:calc(var(--d) * .6)}.bub-p .lb{left:calc(var(--x) + var(--o) * .6);font-size:12px}.bub-p .lb.l{left:calc(var(--x) - var(--o) * .6)}.bub-p .lb.s{display:none}.bub-p .q{font-size:11px;max-width:44%}.bub-p .q2{left:40px}}
+/* доля голоса (П13, 11.12.2026) */
+.sov-l{display:grid;gap:8px;margin-top:16px;max-width:760px}
+.sov-r{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) 64px;align-items:center;gap:12px;font-size:15px}
+.sov-r a,.sov-r>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.sov-r a{text-decoration:none}.sov-r a:hover{text-decoration:underline;color:var(--pine)}
+.sov-b{height:14px;background:var(--mist,#EEF2EF);border-radius:4px;overflow:hidden}
+.sov-b i{display:block;height:100%;background:var(--pine);border-radius:0 4px 4px 0}
+.sov-o .sov-b i{background:#B8C6BE}.sov-o{color:var(--mute)}
+.sov-r b{font:600 15px/1 var(--fd);text-align:right}
+@media (max-width:640px){.sov-r{grid-template-columns:minmax(0,136px) minmax(0,1fr) 52px;gap:8px;font-size:14px}}
