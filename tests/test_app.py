@@ -11,6 +11,7 @@ os.environ.setdefault("CATALOG_REMOTE", "0")
 os.environ.setdefault("MEDIA_DIR", "/tmp/lk-test-media")
 os.environ.setdefault("STATE_DIR", "/tmp/lk-test-state")
 os.environ.setdefault("ADMIN_EMAILS", "fedor@panpro.agency")
+os.environ.setdefault("CRM_WORKER", "0")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 
 import pytest
@@ -34,6 +35,13 @@ def last_code(email):
     raise AssertionError("кода нет")
 
 
+def last_rm_code(email):
+    for m in reversed(mail.OUTBOX):
+        if m["to"] == email and m["subject"].startswith("Код подтверждения"):
+            return re.search(r"(\d{5})", m["subject"]).group(1)
+    raise AssertionError("кода удаления нет")
+
+
 def login(c, email, consent=True):
     r = c.get("/vhod")
     r = c.post("/vhod", data={"email": email, "csrf": csrf_of(r.text)}, follow_redirects=False)
@@ -54,7 +62,8 @@ def png_bytes(color=(11, 107, 76)):
 @pytest.fixture(scope="module")
 def client():
     with TestClient(app) as c:
-        for t in ("audit_log", "rate_events", "requests", "media", "competitors", "company_links", "sessions", "login_codes", "users"):
+        for t in ("audit_log", "rate_events", "exclusions", "crm_outbox", "settings", "ig_requests", "request_codes", "requests", "media", "competitors",
+                  "company_links", "sessions", "login_codes", "users"):
             q(f"delete from {t}")
         yield c
 
@@ -117,11 +126,32 @@ def test_public_removal_request():
         miss = c.post("/udalenie", data={"csrf": csrf_of(r.text), "e": "p:timur-turlov", "name": "Иван"})
         assert miss.status_code == 400
         r = c.post("/udalenie", data={"csrf": csrf_of(r.text), "e": "p:timur-turlov", "name": "Иван Петров", "role": "PR-директор",
-                                      "email": "ivan@freedombank.kz", "why": "Прошу удалить", "ok": "1"})
-        assert r.status_code == 200 and "отправлена" in r.text
+                                      "email": "ivan@freedombank.kz", "why": "Прошу удалить", "ok": "1"}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].startswith("/udalenie/kod?t="), "сначала код на почту"
+        loc = r.headers["location"]
+        tok = loc.split("t=", 1)[1]
         row = q("select * from requests where kind='removal' order by id desc limit 1", one=True)
+        assert row["status"] == "email_pending" and row["email_confirmed_at"] is None
+        assert not any(m["to"] == "fedor@panpro.agency" and m["subject"].startswith("Удаление из рейтинга") for m in mail.OUTBOX)
+        page = c.get(loc)
+        assert "Код из 5 цифр" in page.text and "ivan@freedombank.kz" in page.text
+        code = last_rm_code("ivan@freedombank.kz")
+        bad = c.post("/udalenie/kod", data={"t": tok, "code": "00000" if code != "00000" else "11111", "csrf": csrf_of(page.text)})
+        assert bad.status_code == 400 and "Осталось попыток" in bad.text
+        again = c.post("/udalenie/kod/zanovo", data={"t": tok, "csrf": csrf_of(page.text)}, follow_redirects=False)
+        assert again.status_code == 303 and "sent=1" in again.headers["location"]
+        code2 = last_rm_code("ivan@freedombank.kz")
+        if code2 != code:
+            old_try = c.post("/udalenie/kod", data={"t": tok, "code": code, "csrf": csrf_of(page.text)})
+            assert old_try.status_code == 400, "старый код после повторной отправки не работает"
+        ok = c.post("/udalenie/kod", data={"t": tok, "code": code2, "csrf": csrf_of(page.text)})
+        assert ok.status_code == 200 and "отправлена" in ok.text
+        row = q("select * from requests where id=%s", (row["id"],), one=True)
+        assert row["status"] == "new" and row["email_confirmed_at"] is not None
         assert row["domain_match"] is True and row["entity"] == "p:timur-turlov"
         assert any(m["to"] == "fedor@panpro.agency" and "удаление" in m["subject"].lower() for m in mail.OUTBOX)
+        assert q("select count(*) n from crm_outbox where kind='removal'", one=True)["n"] == 1
+        assert c.get(loc).status_code == 200 and "отправлена" in c.get(loc).text, "повторный заход показывает итог"
 
 
 def test_admin_approves_media():
@@ -149,3 +179,88 @@ def test_rate_limit_codes():
             r = c.post("/vhod", data={"email": "spam@example.kz", "csrf": csrf_of(r.text)}, follow_redirects=False)
             codes += r.status_code == 303
         assert codes == 5 and r.status_code == 429
+
+
+def test_admin_removal_decision():
+    with TestClient(app) as c:
+        assert login(c, "fedor@panpro.agency").status_code == 303
+        r = c.get("/admin")
+        assert "Убрать из рейтинга" in r.text and "подтверждена кодом" in r.text
+        tok = csrf_of(r.text)
+        rid = q("select id from requests where kind='removal' and status='new' order by id desc limit 1", one=True)["id"]
+        no_note = c.post(f"/admin/removal/{rid}", data={"csrf": tok, "action": "reject"}, follow_redirects=False)
+        assert "need_note" in no_note.headers["location"], "отказ без причины не проходит"
+        ok = c.post(f"/admin/removal/{rid}", data={"csrf": tok, "action": "remove", "note": "проверено"}, follow_redirects=False)
+        assert ok.status_code == 303
+        ex = c.get("/api/public/exclusions.json")
+        assert "p:timur-turlov" in ex.json()["entities"] and ex.headers["access-control-allow-origin"] == "https://rating.panpro.agency"
+        assert q("select status from requests where id=%s", (rid,), one=True)["status"] == "done"
+        assert any(m["to"] == "ivan@freedombank.kz" and "одобрена" in m["subject"] for m in mail.OUTBOX)
+        assert "убрано из рейтинга" in c.get("/admin").text
+
+
+def test_ig_add_form():
+    with TestClient(app) as c:
+        r = c.get("/instagram/dobavit?ot=tryberegular")
+        assert r.status_code == 200 and "Добавить свой Instagram" in r.text
+        bad = c.post("/instagram/dobavit", data={"csrf": csrf_of(r.text), "handle": "..bad..", "ok": "1"})
+        assert bad.status_code == 400
+        nocons = c.post("/instagram/dobavit", data={"csrf": csrf_of(r.text), "handle": "good.name"})
+        assert nocons.status_code == 400
+        ok = c.post("/instagram/dobavit", data={"csrf": csrf_of(r.text), "handle": "https://www.instagram.com/Some.User_1/?hl=ru", "name": "Тест",
+                                                "email": "t@example.kz", "src": "tryberegular", "ok": "1"})
+        assert ok.status_code == 200 and "@some.user_1 в очереди" in ok.text
+        again = c.post("/instagram/dobavit", data={"csrf": csrf_of(r.text), "handle": "@some.user_1", "ok": "1"})
+        assert "уже в списке" in again.text
+        row = q("select * from ig_requests where handle='some.user_1'", one=True)
+        assert row["source"] == "tryberegular" and row["status"] == "new"
+        assert q("select count(*) n from crm_outbox where kind='ig_add'", one=True)["n"] == 1
+        assert c.get("/admin/ig.json").status_code == 403
+        assert login(c, "fedor@panpro.agency").status_code == 303
+        lst = c.get("/admin/ig.json").json()
+        assert [x["handle"] for x in lst] == ["some.user_1"]
+
+
+def test_crm_push_with_mock(monkeypatch):
+    import httpx
+    import json as _j
+    import main
+    calls = []
+
+    def handler(request):
+        body = _j.loads(request.content) if request.content else None
+        calls.append((request.method, request.url.path, body))
+        p = request.url.path
+        assert request.headers["authorization"] == "Bearer test-token"
+        if p == "/api/v4/leads/pipelines" and request.method == "GET":
+            return httpx.Response(200, json={"_embedded": {"pipelines": []}})
+        if p == "/api/v4/leads/pipelines":
+            b = body[0]
+            sts = [{"id": 1000 + i, "name": st["name"], "sort": st["sort"], "type": 0} for i, st in enumerate(b["_embedded"]["statuses"])]
+            return httpx.Response(200, json={"_embedded": {"pipelines": [{"id": 77 if "продажи" in b["name"] else 78, "name": b["name"], "_embedded": {"statuses": sts}}]}})
+        if p == "/api/v4/leads/custom_fields" and request.method == "GET":
+            return httpx.Response(200, json={"_embedded": {"custom_fields": []}})
+        if p == "/api/v4/leads/custom_fields":
+            return httpx.Response(200, json={"_embedded": {"custom_fields": [{"id": 500 + len(calls), "name": body[0]["name"]}]}})
+        if p == "/api/v4/leads/complex":
+            return httpx.Response(200, json=[{"id": 9001, "contact_id": 1, "company_id": None, "merged": False}])
+        if p.endswith("/notes"):
+            return httpx.Response(200, json={"_embedded": {"notes": [{"id": 1}]}})
+        return httpx.Response(404, json={"path": p})
+
+    monkeypatch.setenv("AMO_SUBDOMAIN", "panpro.amocrm.ru")
+    monkeypatch.setenv("AMO_TOKEN", "test-token")
+    with TestClient(app):
+        pending = q("select count(*) n from crm_outbox where status='pending'", one=True)["n"]
+        assert pending >= 4, "регистрации, компания, изображение, удаление, Instagram"
+        sent = main.crm_run_once(httpx.MockTransport(handler))
+        assert sent == min(pending, 10)
+        assert main.setting("amo")["ready"] is True
+        main.crm_run_once(httpx.MockTransport(handler))
+        assert sum(1 for m, p, _ in calls if m == "POST" and p == "/api/v4/leads/pipelines") == 2, "воронки создаются один раз"
+        lead = next(b for m, p, b in calls if p == "/api/v4/leads/complex")[0]
+        assert lead["pipeline_id"] in (77, 78) and lead["status_id"] >= 1000 and lead["_embedded"]["contacts"][0]["name"]
+        assert {t["name"] for t in lead["_embedded"]["tags"]} >= {"рейтинг"}
+        assert q("select count(*) n from crm_outbox where status='sent'", one=True)["n"] == sent
+        notes = [b for m, p, b in calls if p.endswith("/notes")]
+        assert notes and notes[0][0]["params"]["text"]

@@ -19,11 +19,33 @@
 <section class="lk-mt"><h2>Заявки</h2>
 {% if reqs %}{% for r in reqs %}<article class="lk-card lk-req" id="r{{ r.id }}">
 <h3>№ {{ r.id }}. {{ {'correction': 'Уточнить данные', 'removal': 'Удаление из рейтинга', 'add_company': 'Добавить компанию'}[r.kind] }}: {{ r.ent.name if r.ent else (r.payload.who or '') }}</h3>
-<p><small>{{ r.created_at.strftime('%d.%m.%Y %H:%M') }}, {{ r.email }}, почта на домене компании: {{ 'да' if r.domain_match else 'нет' }}</small></p>
+<p><small>{{ r.created_at.strftime('%d.%m.%Y %H:%M') }}, {{ r.email }}{% if r.email_confirmed_at %} (подтверждена кодом){% endif %}, почта на домене компании: {{ 'да' if r.domain_match else 'нет, проверьте вручную' }}</small></p>
 <dl class="lk-dl">{% for k, v in r.payload.items() %}<dt>{{ {'who': 'Кто', 'name': 'Заявитель', 'role': 'Должность', 'phone': 'Телефон', 'text': 'Текст', 'why': 'Основание', 'site': 'Сайт', 'sector': 'Отрасль'}.get(k, k) }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
 <form method="post" action="/admin/request/{{ r.id }}" class="frm lk-inline"><input type="hidden" name="csrf" value="{{ csrf }}">
 <label for="n{{ r.id }}">Заметка</label><input id="n{{ r.id }}" name="note" value="{{ r.note or '' }}">
 <div class="lk-actions">{% for st, lb in [('in_work', 'В работу'), ('done', 'Выполнено'), ('rejected', 'Отклонить')] %}<button class="btn btn-s{% if r.status == st %} btn-pine{% endif %}" name="status" value="{{ st }}">{{ lb }}</button>{% endfor %}</div>
-</form></article>{% endfor %}{% else %}<p class="note">Заявок пока нет.</p>{% endif %}
+</form>
+{% if r.kind == 'removal' and r.entity %}{% if r.excluded %}<p><span class="lk-st lk-st-confirmed">убрано из рейтинга</span></p>{% elif r.status in ('new', 'in_work') %}
+<form method="post" action="/admin/removal/{{ r.id }}" class="frm lk-inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="rn{{ r.id }}">Решение после проверки. Для отказа причина обязательна: ее получит заявитель</label><input id="rn{{ r.id }}" name="note"{% if request.query_params.get('need_note') == r.id|string %} aria-invalid="true"{% endif %}>
+<div class="lk-actions"><button class="btn btn-s btn-pine" name="action" value="remove">Убрать из рейтинга</button><button class="btn btn-s" name="action" value="reject">Отказать</button></div></form>{% endif %}{% endif %}
+</article>{% endfor %}{% else %}<p class="note">Заявок пока нет.</p>{% endif %}
+</section>
+<section class="lk-mt" id="excl"><h2>Убрано из рейтинга</h2>
+{% if excl %}<ul>{% for x in excl %}<li>{{ x.ent.name if x.ent else x.entity }}, {{ x.created_at.strftime('%d.%m.%Y') }}, заявка № {{ x.request_id }}</li>{% endfor %}</ul>
+<p class="note">Сайт берет список при сборке: <a href="/api/public/exclusions.json">exclusions.json</a>.</p>{% else %}<p class="note">Пока ничего не убрано.</p>{% endif %}
+</section>
+<section class="lk-mt" id="ig"><h2>Instagram: аккаунты, добавленные людьми</h2>
+{% if ig %}<div class="lk-tw"><table class="lk-tbl"><thead><tr><th scope="col">Аккаунт</th><th scope="col">Кто</th><th scope="col">Когда</th><th scope="col">Статус</th><th scope="col">Действие</th></tr></thead><tbody>
+{% for i in ig %}<tr id="ig{{ i.id }}"><td><a href="https://www.instagram.com/{{ i.handle }}/" rel="noopener" target="_blank">@{{ i.handle }}</a></td><td>{{ i.name or '' }}<br><small>{{ i.email or '' }}{% if i.source %}, из: {{ i.source }}{% endif %}</small></td>
+<td>{{ i.created_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ {'new': 'в очереди', 'collected': 'собран', 'published': 'на сайте', 'rejected': 'отклонен', 'removed': 'убран'}[i.status] }}</td>
+<td><form method="post" action="/admin/ig/{{ i.id }}" class="lk-actions"><input type="hidden" name="csrf" value="{{ csrf }}">{% for st, lb in [('published', 'На сайте'), ('rejected', 'Отклонить'), ('removed', 'Убрать')] %}{% if i.status != st %}<button class="btn btn-s" name="status" value="{{ st }}">{{ lb }}</button>{% endif %}{% endfor %}</form></td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="note">Пока никто не добавлял аккаунт.</p>{% endif %}
+</section>
+<section class="lk-mt" id="crm"><h2>amoCRM</h2>
+<p>{% if crm_on %}Подключено.{% else %}Не подключено: заявки копятся в очереди и уйдут, когда на сервере появится токен (ops/set-amo-key.sh).{% endif %}
+В очереди: {{ crm.pending.n if crm.pending else 0 }}. Отправлено: {{ crm.sent.n if crm.sent else 0 }}. С ошибкой: {{ crm.failed.n if crm.failed else 0 }}.</p>
+{% set err = (crm.pending.err if crm.pending else None) or (crm.failed.err if crm.failed else None) %}{% if err %}<p class="frm-e">Последняя ошибка: {{ err }}</p>{% endif %}
+<form method="post" action="/admin/crm" class="lk-actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-s btn-pine" name="action" value="run">Отправить сейчас</button>{% if crm.failed %}<button class="btn btn-s" name="action" value="retry">Повторить с ошибкой</button>{% endif %}</form>
 </section>
 {% endblock %}

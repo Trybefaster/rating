@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}Добавить аккаунт Instagram в рейтинг{% endblock %}
+{% block body %}
+{% set miss = miss or [] %}
+<div class="frm-w">
+<form class="frm" method="post" action="/instagram/dobavit" novalidate>
+<h1>Добавить свой Instagram в рейтинг</h1>
+<p class="sub">Посчитаем открытые показатели аккаунта тем же способом, что у первых лиц компаний, и покажем место в рейтинге.</p>
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="src" value="{{ f.src or '' }}">
+{% if err %}<p class="frm-e" role="alert">{{ err }}</p>{% endif %}
+<label for="f-h">Имя аккаунта</label><input id="f-h" name="handle" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@имя или ссылка на профиль" value="{{ ('@' + f.handle) if f.handle else '' }}"{% if 'handle' in miss %} aria-invalid="true"{% endif %}>
+<p class="note">Аккаунт должен быть открытым: закрытые профили не считаем.</p>
+<label for="f-n">Как вас подписать, если хотите</label><input id="f-n" name="name" autocomplete="name" value="{{ f.name or '' }}">
+<label for="f-m">Почта, чтобы сообщить о месте, если хотите</label><input id="f-m" name="email" type="email" autocomplete="email" value="{{ f.email or '' }}"{% if 'email' in miss %} aria-invalid="true"{% endif %}>
+<label class="frm-c"><input type="checkbox" name="ok" value="1" required> Это мой аккаунт. Согласен, что его открытые показатели (подписчики, просмотры, вовлеченность) будут показаны в рейтинге. Убрать аккаунт можно в любой момент по письму на <a href="mailto:fedor@panpro.agency">fedor@panpro.agency</a>. <a href="/politika" target="_blank">Правила обработки данных</a></label>
+<button class="btn btn-pine" type="submit">Добавить в рейтинг</button>
+</form>
+<aside class="frm-a"><h2>Что будет дальше</h2><ol class="frm-s"><li>Аккаунт встает в очередь.</li><li>При ближайшем сборе, обычно в течение суток, считаем его открытые показатели.</li><li>Аккаунт появляется в рейтинге. Если оставили почту, пришлем ссылку.</li></ol></aside>
+</div>
+{% endblock %}

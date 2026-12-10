@@ -1,7 +1,8 @@
 """Личный кабинет рейтинга публичности (lk.rating.panpro.agency).
 
 Вход по коду на почту, «Моя компания» с подтверждением по корпоративной почте, загрузка логотипа и фото
-с согласием, 5 конкурентов, заявки на уточнение данных, удаление и добавление компании, страница администратора.
+с согласием, 5 конкурентов, заявки на уточнение данных, удаление (с кодом на корпоративную почту) и добавление компании,
+добавление аккаунта Instagram в рейтинг, передача всех заявок в amoCRM, страница администратора.
 Персональные данные хранятся в PostgreSQL на сервере в Казахстане.
 """
 import csv
@@ -12,6 +13,7 @@ import logging
 import os
 import re
 import secrets
+import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -25,6 +27,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+import amo
 import catalog
 import mail
 
@@ -59,7 +62,15 @@ async def lifespan(_app):
     pool.open(wait=True, timeout=60)
     migrate()
     cleanup()
+    _stop.clear()
+    worker = None
+    if os.environ.get("CRM_WORKER", "1") != "0":
+        worker = threading.Thread(target=crm_worker, name="crm", daemon=True)
+        worker.start()
     yield
+    _stop.set()
+    if worker:
+        worker.join(timeout=5)
     pool.close()
 
 
@@ -103,6 +114,7 @@ def cleanup():
     q("delete from login_codes where created_at < now() - interval '1 day'")
     q("delete from sessions where expires_at < now()")
     q("delete from rate_events where at < now() - interval '2 days'")
+    q("delete from requests where status='email_pending' and created_at < now() - interval '2 days'")
 
 
 def q(sql, args=(), one=False):
@@ -115,6 +127,61 @@ def q(sql, args=(), one=False):
 
 def audit(actor, action, details=None):
     q("insert into audit_log (actor, action, details) values (%s, %s, %s)", (actor, action, Jsonb(details or {})))
+
+
+# --- amoCRM: каждое событие сначала ложится в очередь в базе, отправляет фоновый поток
+_stop = threading.Event()
+
+
+def crm(kind, payload):
+    """Ставим заявку в очередь для amoCRM. Без токена она ждет в базе и уйдет, когда токен появится."""
+    try:
+        q("insert into crm_outbox (kind, payload) values (%s, %s)", (kind, Jsonb({k: v for k, v in payload.items() if v not in (None, "")})))
+    except Exception:
+        log.exception("crm: не удалось поставить в очередь")
+
+
+def setting(key, value=None):
+    if value is None:
+        r = q("select value from settings where key=%s", (key,), one=True)
+        return r["value"] if r else None
+    q("insert into settings (key, value) values (%s, %s) on conflict (key) do update set value=excluded.value, updated_at=now()", (key, Jsonb(value)))
+    return value
+
+
+def crm_run_once(transport=None):
+    """Одна итерация: при первом подключении создаем воронки и поля, затем отправляем до 10 заявок. Возвращает число отправленных."""
+    if not amo.enabled():
+        return 0
+    with pool.connection() as c:
+        c.execute("select pg_advisory_lock(727273)")  # два процесса приложения не создают воронки дважды
+        try:
+            ids = amo.setup(lambda: setting("amo"), lambda v: setting("amo", v), transport)
+        finally:
+            c.execute("select pg_advisory_unlock(727273)")
+    sent = 0
+    with pool.connection() as c:
+        with c.transaction():
+            rows = c.execute("select * from crm_outbox where status='pending' and next_at<=now() order by id limit 10 for update skip locked").fetchall()
+            for r in rows:
+                try:
+                    lead = amo.push(r["kind"], r["payload"], ids, transport)
+                    c.execute("update crm_outbox set status='sent', amo_lead_id=%s, sent_at=now(), last_error=null where id=%s", (lead, r["id"]))
+                    sent += 1
+                except Exception as e:
+                    n = r["attempts"] + 1
+                    c.execute("update crm_outbox set attempts=%s, status=%s, last_error=%s, next_at=now() + make_interval(secs => %s) where id=%s",
+                              (n, "failed" if n >= 12 else "pending", str(e)[:500], min(60 * 2 ** n, 6 * 3600), r["id"]))
+                    log.warning("crm: заявка %s не отправлена: %s", r["id"], e)
+    return sent
+
+
+def crm_worker():
+    while not _stop.wait(20):
+        try:
+            crm_run_once()
+        except Exception as e:
+            log.warning("crm: сбой отправки: %s", e)
 
 
 # --- безопасность: частота, хэши, сессии, CSRF
@@ -208,7 +275,7 @@ def health():
         backup = open(os.path.join(STATE, "backup_last"), encoding="utf-8").read().strip()
     except Exception:
         pass
-    return {"ok": db, "version": VERSION, "db": db, "mail": mail.configured(), "backup_last": backup,
+    return {"ok": db, "version": VERSION, "db": db, "mail": mail.configured(), "crm": amo.enabled(), "backup_last": backup,
             "catalog": catalog.get().get("version", ""), "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
 
@@ -224,6 +291,14 @@ def public_media():
     for r in rows:
         out.setdefault(r["entity"], {})[r["kind"]] = {"url": f"{BASE_URL}/media/pub/{r['file']}", "source": r["source"] or ""}
     return JSONResponse(out, headers={"Access-Control-Allow-Origin": SITE_URL, "Cache-Control": "public, max-age=300"})
+
+
+@app.get("/api/public/exclusions.json")
+def public_exclusions():
+    rows = q("select entity, created_at from exclusions order by created_at")
+    return JSONResponse({"entities": [r["entity"] for r in rows],
+                         "updated": rows[-1]["created_at"].isoformat(timespec="seconds") if rows else None},
+                        headers={"Access-Control-Allow-Origin": SITE_URL, "Cache-Control": "public, max-age=300"})
 
 
 # --- вход по коду на почту
@@ -292,6 +367,8 @@ def code_check(req: Request, code: str = Form(""), csrf: str = Form(""), consent
     if not user:
         user = q("insert into users (email, consent_at, is_admin) values (%s, now(), %s) returning *", (email, email in ADMINS), one=True)
         audit(user["id"], "user_created")
+        ent0 = catalog.entity(next) if next and re.match(r"^[cp]:[a-z0-9/_-]+$", next) else None
+        crm("registration", {"email": email, "entity_name": ent0["name"] if ent0 else None, "page": ent0.get("url") if ent0 else None})
     else:
         q("update users set last_login=now(), is_admin=%s where id=%s", (email in ADMINS, user["id"]))
     tok = secrets.token_urlsafe(32)
@@ -374,6 +451,8 @@ def company_link(req: Request, e: str = Form(""), csrf: str = Form("")):
     status, method = ("confirmed", "domain") if match else ("pending", "manual")
     q("insert into company_links (user_id, entity, status, method) values (%s, %s, %s, %s) on conflict (user_id, entity) do nothing", (user["id"], e, status, method))
     audit(user["id"], "company_link", {"entity": e, "status": status})
+    crm("company_link", {"entity_name": ent["name"], "email": user["email"], "name": user.get("name"), "role": user.get("role"),
+                         "phone": user.get("phone"), "page": ent.get("url"), "domain_match": match})
     if not match:
         mail.send(NOTIFY, f"Кабинет: подтвердить связь с компанией {ent['name']}",
                   f"{user['email']} ({user.get('name') or 'имя не указано'}, {user.get('role') or 'должность не указана'}) хочет управлять страницей {ent['name']}.\n"
@@ -462,6 +541,8 @@ def media_upload(req: Request, csrf: str = Form(""), e: str = Form(""), target: 
       (target, kind, name, clean(source, 300) or f"Предоставлено компанией ({user['email']})", user["id"]))
     audit(user["id"], "media_upload", {"entity": target, "kind": kind})
     mail.send(NOTIFY, f"Кабинет: новое изображение на проверку ({ent['name']})", f"{user['email']} загрузил {('логотип' if kind == 'logo' else 'фото')}. Проверить: {BASE_URL}/admin")
+    crm("media", {"entity_name": ent["name"], "email": user["email"], "name": user.get("name"), "role": user.get("role"),
+                  "page": ent.get("url"), "admin": BASE_URL + "/admin"})
     return redirect(back + "&ok=media")
 
 
@@ -487,14 +568,22 @@ def admin(req: Request):
     user, cs = need_admin(req)
     if not user:
         return redirect("/vhod")
-    reqs = q("select r.*, u.email uemail from requests r left join users u on u.id=r.user_id order by (r.status in ('new','in_work')) desc, r.created_at desc limit 300")
+    reqs = q("select r.*, u.email uemail, (x.entity is not null) excluded from requests r left join users u on u.id=r.user_id "
+             "left join exclusions x on x.request_id=r.id where r.status <> 'email_pending' "
+             "order by (r.status in ('new','in_work')) desc, r.created_at desc limit 300")
     links = q("select l.*, u.email, u.name, u.role from company_links l join users u on u.id=l.user_id order by (l.status='pending') desc, l.created_at desc limit 300")
     media = q("select m.*, u.email from media m left join users u on u.id=m.uploaded_by order by (m.status='pending') desc, m.created_at desc limit 300")
     for r in reqs + links + media:
         r["ent"] = catalog.entity(r.get("entity"))
     stats = q("select (select count(*) from users) users, (select count(*) from requests where status in ('new','in_work')) open_reqs, "
               "(select count(*) from company_links where status='pending') pend_links, (select count(*) from media where status='pending') pend_media", one=True)
-    return render(req, "admin.html", {"reqs": reqs, "links": links, "media": media, "stats": stats}, user=user, csrf=cs)
+    excl = q("select * from exclusions order by created_at desc")
+    for r in excl:
+        r["ent"] = catalog.entity(r["entity"])
+    crm_st = q("select status, count(*) n, max(last_error) filter (where last_error is not null) err from crm_outbox group by status")
+    ig = q("select * from ig_requests order by (status='new') desc, created_at desc limit 500")
+    return render(req, "admin.html", {"reqs": reqs, "links": links, "media": media, "stats": stats, "excl": excl, "ig": ig,
+                                      "crm": {r["status"]: r for r in crm_st}, "crm_on": amo.enabled()}, user=user, csrf=cs)
 
 
 @app.post("/admin/request/{rid}")
@@ -505,6 +594,69 @@ def admin_request(req: Request, rid: int, status: str = Form(""), note: str = Fo
     q("update requests set status=%s, note=%s, decided_at=now(), decided_by=%s where id=%s", (status, clean(note, 1000), user["id"], rid))
     audit(user["id"], "request_status", {"id": rid, "status": status})
     return redirect("/admin#r" + str(rid))
+
+
+@app.post("/admin/removal/{rid}")
+def admin_removal(req: Request, rid: int, action: str = Form(""), note: str = Form(""), csrf: str = Form("")):
+    """Решение по удалению после ручной проверки: убрать из рейтинга или отказать с объяснением."""
+    user, cs = need_admin(req)
+    if not user or not csrf_ok(req, csrf, cs) or action not in ("remove", "reject"):
+        return redirect("/admin")
+    r = q("select * from requests where id=%s and kind='removal' and status <> 'email_pending'", (rid,), one=True)
+    if not r or not r["entity"]:
+        return redirect("/admin")
+    ent = catalog.entity(r["entity"]) or {"name": r["entity"], "url": SITE_URL}
+    note = clean(note, 1000)
+    if action == "remove":
+        q("insert into exclusions (entity, request_id, decided_by) values (%s, %s, %s) on conflict (entity) do nothing", (r["entity"], rid, user["id"]))
+        q("update requests set status='done', note=%s, decided_at=now(), decided_by=%s where id=%s", (note or "удалено из рейтинга", user["id"], rid))
+        mail.send(r["email"], "Заявка на удаление одобрена", f"Здравствуйте!\n\nСтраница «{ent['name']}» будет убрана из рейтинга публичности "
+                  f"при ближайшем обновлении сайта, обычно в течение суток.\n\nРейтинг публичности, PANPRO Agency\n{SITE_URL}")
+        mail.send(NOTIFY, f"Одобрено удаление: {ent['name']}", f"Заявка № {rid}. {ent['name']} ({r['entity']}) в списке исключений: "
+                  f"{BASE_URL}/api/public/exclusions.json. Сайт уберет страницу при ближайшей сборке.")
+    else:
+        if not note:
+            return redirect(f"/admin?need_note={rid}#r{rid}")
+        q("update requests set status='rejected', note=%s, decided_at=now(), decided_by=%s where id=%s", (note, user["id"], rid))
+        mail.send(r["email"], "Заявка на удаление отклонена", f"Здравствуйте!\n\nМы не можем удалить страницу «{ent['name']}» по заявке № {rid}.\n"
+                  f"Причина: {note}\n\nЕсли есть вопросы, ответьте на это письмо или напишите на {NOTIFY}.\n\nРейтинг публичности, PANPRO Agency")
+    audit(user["id"], "removal_" + action, {"id": rid, "entity": r["entity"]})
+    return redirect("/admin#r" + str(rid))
+
+
+@app.post("/admin/crm")
+def admin_crm(req: Request, action: str = Form(""), csrf: str = Form("")):
+    user, cs = need_admin(req)
+    if not user or not csrf_ok(req, csrf, cs):
+        return redirect("/admin")
+    if action == "retry":
+        q("update crm_outbox set status='pending', attempts=0, next_at=now() where status='failed'")
+    try:
+        crm_run_once()
+    except Exception as e:
+        log.warning("crm: ручной запуск: %s", e)
+        q("update crm_outbox set last_error=%s where status='pending'", (str(e)[:500],))
+    return redirect("/admin#crm")
+
+
+@app.post("/admin/ig/{iid}")
+def admin_ig(req: Request, iid: int, status: str = Form(""), csrf: str = Form("")):
+    user, cs = need_admin(req)
+    if not user or not csrf_ok(req, csrf, cs) or status not in ("new", "collected", "published", "rejected", "removed"):
+        return redirect("/admin")
+    q("update ig_requests set status=%s, decided_at=now() where id=%s", (status, iid))
+    audit(user["id"], "ig_" + status, {"id": iid})
+    return redirect("/admin#ig" + str(iid))
+
+
+@app.get("/admin/ig.json")
+def admin_ig_json(req: Request, status: str = "new"):
+    """Список аккаунтов для сбора: читает задача по расписанию из браузера администратора."""
+    user, cs = need_admin(req)
+    if not user:
+        return JSONResponse({"error": "нужен вход администратора"}, status_code=403)
+    rows = q("select id, handle, name, source, status, created_at from ig_requests where status=%s order by id", (status,))
+    return JSONResponse([{**r, "created_at": r["created_at"].isoformat(timespec="seconds")} for r in rows])
 
 
 @app.post("/admin/link/{lid}")
@@ -610,9 +762,13 @@ def form_post(slug):
             return render(req, "form.html", {**ctx, "err": "Слишком много заявок с этого адреса. Попробуйте через час или напишите на " + NOTIFY + "."}, 429, user, cs)
         match = bool(ent) and catalog.domain_match(mail_to, ent["e"])
         payload = {k: v for k, v in f.items() if v and k not in ("ok", "e", "email")}
+        if kind == "removal":
+            return removal_start(req, user, cs, ctx, ent, mail_to, payload, match)
         row = q("insert into requests (kind, entity, email, payload, domain_match, user_id) values (%s, %s, %s, %s, %s, %s) returning id",
                 (kind, ent["e"] if ent else None, mail_to, Jsonb(payload), match, user["id"] if user else None), one=True)
         who_name = ent["name"] if ent else f.get("who", "")
+        crm(kind, {**payload, "entity_name": who_name, "email": mail_to, "page": (ent or {}).get("url"), "domain_match": match,
+                   "request_id": row["id"], "admin": f"{BASE_URL}/admin#r{row['id']}"})
         labels = {"who": "Кто", "name": "Заявитель", "role": "Должность", "phone": "Телефон", "text": "Что исправить", "why": "Основание", "site": "Сайт", "sector": "Отрасль"}
         body = "\n".join([f"{title}: {who_name}", "", *[f"{labels.get(k, k)}: {v}" for k, v in payload.items()], f"Почта: {mail_to}",
                           f"Почта на домене компании: {'да' if match else 'нет, нужна проверка'}", "", f"Заявка № {row['id']}: {BASE_URL}/admin"])
@@ -622,6 +778,145 @@ def form_post(slug):
         audit(user["id"] if user else None, "request_" + kind, {"id": row["id"]})
         return render(req, "done.html", {"title": title, "rid": row["id"], "match": match, "kind": kind}, 200, user, cs)
     return handler
+
+
+# --- удаление из рейтинга: подтверждаем почту кодом из 5 цифр, решение принимает администратор после ручной проверки
+RM_LABELS = {"who": "Кто", "name": "Заявитель", "role": "Должность", "phone": "Телефон", "why": "Основание"}
+
+
+def removal_code(rid):
+    code = f"{secrets.randbelow(10 ** 5):05d}"
+    return code, h("rm", rid, code)
+
+
+def removal_mail(to, code):
+    return mail.send(to, f"Код подтверждения: {code}",
+                     f"Здравствуйте!\n\nКод для подтверждения заявки на удаление из рейтинга публичности: {code}\n\n"
+                     f"Код действует 15 минут. Если вы не отправляли заявку, просто удалите это письмо.\n\nРейтинг публичности, PANPRO Agency\n{SITE_URL}")
+
+
+def removal_start(req, user, cs, ctx, ent, mail_to, payload, match):
+    token = secrets.token_urlsafe(18)
+    row = q("insert into requests (kind, entity, email, payload, domain_match, user_id, status, confirm_token) "
+            "values ('removal', %s, %s, %s, %s, %s, 'email_pending', %s) returning id",
+            (ent["e"] if ent else None, mail_to, Jsonb(payload), match, user["id"] if user else None, token), one=True)
+    code, ch = removal_code(row["id"])
+    q("insert into request_codes (request_id, code_hash, expires_at) values (%s, %s, now() + interval '15 minutes')", (row["id"], ch))
+    if not removal_mail(mail_to, code):
+        q("delete from requests where id=%s", (row["id"],))
+        return render(req, "form.html", {**ctx, "err": "Не удалось отправить письмо с кодом. Проверьте адрес или напишите на " + NOTIFY + "."}, 502, user, cs)
+    audit(user["id"] if user else None, "removal_code_sent", {"id": row["id"]})
+    return redirect("/udalenie/kod?t=" + token)
+
+
+def removal_by_token(t):
+    if not t or len(t) > 64:
+        return None
+    return q("select * from requests where confirm_token=%s and kind='removal'", (t,), one=True)
+
+
+@app.get("/udalenie/kod", response_class=HTMLResponse)
+def removal_code_form(req: Request, t: str = "", sent: str = ""):
+    r = removal_by_token(t)
+    if not r:
+        return render(req, "error.html", {"title": "Ссылка устарела", "text": "Отправьте заявку на удаление еще раз."}, 404)
+    if r["status"] != "email_pending":
+        return render(req, "done.html", {"title": "Запросить удаление из рейтинга", "rid": r["id"], "match": r["domain_match"], "kind": "removal"})
+    return render(req, "rm_kod.html", {"t": t, "email": r["email"], "sent": sent})
+
+
+@app.post("/udalenie/kod")
+def removal_code_check(req: Request, t: str = Form(""), code: str = Form(""), csrf: str = Form("")):
+    user, cs = current_user(req)
+    r = removal_by_token(t)
+    if not r:
+        return render(req, "error.html", {"title": "Ссылка устарела", "text": "Отправьте заявку на удаление еще раз."}, 404)
+    if r["status"] != "email_pending":
+        return redirect("/udalenie/kod?t=" + t)
+    ctx = {"t": t, "email": r["email"]}
+    if not csrf_ok(req, csrf, cs):
+        return render(req, "rm_kod.html", {**ctx, "err": "Страница устарела. Обновите ее и введите код еще раз."}, 400, user, cs)
+    rc = q("select *, expires_at < now() as expired from request_codes where request_id=%s", (r["id"],), one=True)
+    code = re.sub(r"\D", "", code or "")
+    if not rc or rc["expired"] or rc["attempts"] >= 5:
+        return render(req, "rm_kod.html", {**ctx, "err": "Код устарел или попыток больше нет. Отправьте новый код."}, 400, user, cs)
+    if not secrets.compare_digest(rc["code_hash"], h("rm", r["id"], code)):
+        q("update request_codes set attempts=attempts+1 where request_id=%s", (r["id"],))
+        return render(req, "rm_kod.html", {**ctx, "err": f"Код не подходит. Осталось попыток: {max(4 - rc['attempts'], 0)}."}, 400, user, cs)
+    q("update requests set status='new', email_confirmed_at=now() where id=%s", (r["id"],))
+    q("delete from request_codes where request_id=%s", (r["id"],))
+    ent = catalog.entity(r["entity"]) if r["entity"] else None
+    p = r["payload"] or {}
+    who_name = ent["name"] if ent else p.get("who", "")
+    body = "\n".join([f"Запросить удаление из рейтинга: {who_name}", "", *[f"{RM_LABELS.get(k, k)}: {v}" for k, v in p.items()],
+                      f"Почта: {r['email']} (подтверждена кодом)", f"Почта на домене компании: {'да' if r['domain_match'] else 'нет, нужна проверка'}",
+                      "", f"Заявка № {r['id']}. Решение после ручной проверки: {BASE_URL}/admin#r{r['id']}"])
+    mail.send(NOTIFY, f"Удаление из рейтинга: {who_name}", body)
+    mail.send(r["email"], "Заявка на удаление получена", f"Здравствуйте!\n\nПочта подтверждена, заявка № {r['id']} ({who_name}) принята. "
+              f"Проверим ее и ответим в течение 3 рабочих дней с почты {NOTIFY}.\n\nРейтинг публичности, PANPRO Agency\n{SITE_URL}")
+    crm("removal", {**p, "entity_name": who_name, "email": r["email"], "page": (ent or {}).get("url"), "domain_match": r["domain_match"],
+                    "request_id": r["id"], "admin": f"{BASE_URL}/admin#r{r['id']}"})
+    audit(user["id"] if user else None, "request_removal", {"id": r["id"]})
+    return render(req, "done.html", {"title": "Запросить удаление из рейтинга", "rid": r["id"], "match": r["domain_match"], "kind": "removal"}, 200, user, cs)
+
+
+@app.post("/udalenie/kod/zanovo")
+def removal_code_resend(req: Request, t: str = Form(""), csrf: str = Form("")):
+    user, cs = current_user(req)
+    r = removal_by_token(t)
+    if not r or r["status"] != "email_pending" or not csrf_ok(req, csrf, cs):
+        return redirect("/udalenie/kod?t=" + t)
+    rc = q("select * from request_codes where request_id=%s", (r["id"],), one=True)
+    if (rc and rc["sent_count"] >= 4) or not rate_ok("rm-resend:" + ip_of(req), 6, 3600):
+        return render(req, "rm_kod.html", {"t": t, "email": r["email"], "err": "Код уже отправляли несколько раз. Попробуйте через час или напишите на " + NOTIFY + "."}, 429, user, cs)
+    code, ch = removal_code(r["id"])
+    q("insert into request_codes (request_id, code_hash, expires_at) values (%s, %s, now() + interval '15 minutes') "
+      "on conflict (request_id) do update set code_hash=excluded.code_hash, expires_at=excluded.expires_at, attempts=0, sent_count=request_codes.sent_count + 1",
+      (r["id"], ch))
+    removal_mail(r["email"], code)
+    return redirect("/udalenie/kod?t=" + t + "&sent=1")
+
+
+# --- Instagram: человек сам добавляет свой аккаунт в рейтинг (с согласием)
+IG_RE = re.compile(r"^(?!.*\.\.)(?!\.)[a-z0-9._]{1,30}(?<!\.)$")
+
+
+def ig_handle(s):
+    s = (s or "").strip().lower()
+    s = re.sub(r"^(https?://)?(www\.)?instagram\.com/", "", s)
+    return s.split("/")[0].split("?")[0].lstrip("@")
+
+
+@app.get("/instagram/dobavit", response_class=HTMLResponse)
+def ig_form(req: Request, ot: str = ""):
+    return render(req, "ig_add.html", {"f": {"src": clean(ot, 40)}})
+
+
+@app.post("/instagram/dobavit", response_class=HTMLResponse)
+def ig_add(req: Request, csrf: str = Form(""), handle: str = Form(""), name: str = Form(""), email: str = Form(""),
+           src: str = Form(""), ok: str = Form("")):
+    user, cs = current_user(req)
+    f = {"handle": ig_handle(handle), "name": clean(name, 120), "email": norm_email(email), "src": clean(src, 40)}
+    if not csrf_ok(req, csrf, cs):
+        return render(req, "ig_add.html", {"f": f, "err": "Страница устарела. Обновите ее и отправьте еще раз."}, 400, user, cs)
+    miss = ([] if IG_RE.match(f["handle"]) else ["handle"]) + ([] if not f["email"] or EMAIL_RE.match(f["email"]) else ["email"])
+    if miss or not ok:
+        return render(req, "ig_add.html", {"f": f, "miss": miss, "err": "Проверьте имя аккаунта и отметьте согласие."}, 400, user, cs)
+    if not rate_ok("ig-ip:" + ip_of(req), 5, 3600):
+        return render(req, "ig_add.html", {"f": f, "err": "Слишком много заявок с этого адреса. Попробуйте через час."}, 429, user, cs)
+    have = q("select id, status from ig_requests where lower(handle)=%s and status <> 'removed'", (f["handle"],), one=True)
+    if have:
+        return render(req, "ig_done.html", {"f": f, "again": True}, 200, user, cs)
+    row = q("insert into ig_requests (handle, name, email, source, consent_at) values (%s, %s, %s, %s, now()) returning id",
+            (f["handle"], f["name"] or None, f["email"] or None, f["src"] or None), one=True)
+    crm("ig_add", {"handle": "@" + f["handle"], "name": f["name"], "email": f["email"], "page": "https://www.instagram.com/" + f["handle"] + "/",
+                   "who": "@" + f["handle"], "admin": f"{BASE_URL}/admin#ig{row['id']}"})
+    if f["email"]:
+        mail.send(f["email"], "Аккаунт добавлен в очередь рейтинга", f"Здравствуйте!\n\nАккаунт @{f['handle']} в очереди. Посчитаем его открытые показатели "
+                  f"при ближайшем сборе (обычно в течение суток) и покажем в рейтинге.\n\nУбрать аккаунт можно в любой момент: напишите на {NOTIFY}.\n\n"
+                  f"Рейтинг публичности, PANPRO Agency\n{SITE_URL}")
+    audit(user["id"] if user else None, "ig_add", {"id": row["id"]})
+    return render(req, "ig_done.html", {"f": f}, 200, user, cs)
 
 
 for _slug in FORMS:

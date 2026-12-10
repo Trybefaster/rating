@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Аккаунт в очереди{% endblock %}
+{% block body %}
+<div class="lk-narrow lk-card">
+{% if again %}<h1>@{{ f.handle }} уже в списке</h1><p>Этот аккаунт уже добавлен. Если его нет в рейтинге больше суток, напишите на <a href="mailto:fedor@panpro.agency">fedor@panpro.agency</a>.</p>
+{% else %}<h1>@{{ f.handle }} в очереди</h1><p>Посчитаем открытые показатели при ближайшем сборе, обычно в течение суток, и покажем аккаунт в рейтинге.{% if f.email %} Ссылку пришлем на {{ f.email }}.{% endif %}</p>{% endif %}
+<p class="lk-actions"><a class="btn btn-pine" href="{{ SITE }}/">Открыть рейтинг</a></p>
+</div>
+{% endblock %}

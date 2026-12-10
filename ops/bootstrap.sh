@@ -14,6 +14,12 @@ if [ ! -f "$DIR/.env" ]; then
   read -r -s -p "Вставьте ключ Resend (начинается с re_) и нажмите Enter: " RESEND_KEY </dev/tty; echo
   [ -n "$RESEND_KEY" ] || echo "Ключ не введен: письма с кодом не будут уходить. Добавить позже: /opt/rating/ops/set-mail-key.sh"
 fi
+AMO_SUB=""; AMO_KEY=""
+if [ ! -f "$DIR/.env" ]; then
+  echo
+  read -r -p "amoCRM: адрес аккаунта, например panpro.amocrm.ru (Enter - подключить позже): " AMO_SUB </dev/tty
+  if [ -n "$AMO_SUB" ]; then read -r -s -p "Долгосрочный токен amoCRM и Enter: " AMO_KEY </dev/tty; echo; fi
+fi
 
 say "Обновляю систему и ставлю пакеты, 5-10 минут"
 export DEBIAN_FRONTEND=noninteractive
@@ -50,6 +56,8 @@ RESEND_API_KEY=${RESEND_KEY}
 MAIL_FROM=Рейтинг публичности <no-reply@panpro.agency>
 NOTIFY_EMAIL=fedor@panpro.agency
 ADMIN_EMAILS=fedor@panpro.agency
+AMO_SUBDOMAIN=${AMO_SUB}
+AMO_TOKEN=${AMO_KEY}
 BASE_URL=https://lk.rating.panpro.agency
 SITE_URL=https://rating.panpro.agency
 E
