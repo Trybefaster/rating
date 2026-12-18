@@ -1,0 +1,123 @@
+"""Готовит набор файлов для загрузки в базу (app/rating_import.py) из результатов расчета:
+site_data_v2.json (показатели), hits_*.json (статьи с упоминаниями), справочники правил, catalog.json (домены компаний).
+
+Запуск из папки расчета (там же лежат count_all.py, count3.py, rules_fix.py и справочники entities_*.py):
+  python export_bundle.py --site-data site_data_v2.json --hits hits_all.json --catalog ../../data/catalog.json --out bundle
+"""
+import argparse
+import calendar
+import json
+import os
+import sys
+
+sys.path.insert(0, ".")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--site-data", required=True)
+    ap.add_argument("--hits", required=True)
+    ap.add_argument("--catalog", default="")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--note", default="")
+    a = ap.parse_args()
+
+    import count_all as CA
+    import count3 as C3
+    import rules_fix as RF
+
+    sd = json.load(open(a.site_data, encoding="utf-8"))
+    hits = json.load(open(a.hits, encoding="utf-8"))
+    cat = json.load(open(a.catalog, encoding="utf-8")) if a.catalog and os.path.exists(a.catalog) else {"companies": [], "people": []}
+    cat_c = {c["e"]: c for c in cat.get("companies", [])}
+    os.makedirs(a.out, exist_ok=True)
+
+    def ent(e):  # "c/banki/kaspi" -> "c:banki/kaspi", "p/slug" -> "p:slug"
+        return e[0] + ":" + e[2:]
+
+    rules = {}
+    for (eid, pats, meta), (items, excl) in zip(CA.ENTS, C3.RULES):
+        rules[ent(eid)] = dict(
+            patterns=[dict(rx=rx.pattern, ci=bool(rx.flags & 2)) for rx, _ in items],
+            excludes=[x.pattern for x in excl],
+        )
+
+    meta = sd["meta"]
+    tiers = meta.get("tiers", {})
+    A, C = set(tiers.get("A", [])), set(tiers.get("C", []))
+    outlets = [dict(id=o, tier="A" if o in A else ("C" if o in C else "B"), weight=1.0 if o in A else (0.3 if o in C else 0.6))
+               for o in sorted({h[0] for h in hits} | {x[0] for x in meta.get("outlet_list", [])} | A | C)]
+
+    sectors, companies, scores = [], [], []
+    first_of = {}
+    for pos, s in enumerate(sd["sectors"]):
+        sectors.append(dict(id=s["id"], title=s["title"], pos=pos))
+    # в справочнике правил есть и компании без публикаций за период: их тоже держим в базе
+    on_site = {f'c:{s["id"]}/{c["id"]}': (s, c) for s in sd["sectors"] for c in s["companies"]}
+    for eid, pats, m in CA.ENTS:
+        if m["type"] != "company":
+            continue
+        e = ent(eid)
+        cc = cat_c.get(e, {})
+        companies.append(dict(entity=e, sector=m["sector"], slug=m["cid"], name=cc.get("name") or m["name"], full_name=m["name"],
+                              patterns=rules[e]["patterns"], excludes=rules[e]["excludes"], need_kz_context=eid in CA.RUF,
+                              domains=cc.get("domains", []), site=None, instagram=None))
+        if e in on_site:
+            s, c = on_site[e]
+            if c.get("first"):
+                first_of[e] = "p:" + c["first"]
+            scores.append(dict(entity=e, pool=s["id"], idx=c["index"], rank=c["rank"], articles=c["articles"], in_title=c["in_title"],
+                               stories=c["stories"], wstories=c["wstories"], outlets=c["outlets"], months=c["months"], tone=c["tone"],
+                               top_outlets=c["top_outlets"], idx_prev=c.get("idx_oct"), idx_last=c.get("idx_nov"),
+                               rank_prev=c.get("rank_oct"), rank_last=c.get("rank_nov"), ru_excluded=c.get("ru_excluded", 0),
+                               extra=dict(move=c.get("move"), heads=c.get("heads", []), tg=c.get("tg"), gap=c.get("gap"),
+                                          owners=c.get("owners", []), team=c.get("team", []))))
+    known_c = {c["entity"] for c in companies}
+
+    people = []
+    KIND = {"first": "first", "owner": "owner", "top": "top", "board": "board"}
+    for pid, p in sd["people"].items():
+        e = "p:" + pid
+        roles = []
+        for r in p.get("roles", []):
+            ce = "c:" + r["company"]
+            if ce in known_c:
+                roles.append(dict(company=ce, role=r["role"], is_first=first_of.get(ce) == e, source=p.get("source")))
+        people.append(dict(entity=e, slug=pid, name=p["name"], kind=KIND.get(p.get("kind"), "top"),
+                           patterns=rules.get(e, {}).get("patterns", []), excludes=rules.get(e, {}).get("excludes", []),
+                           source=p.get("source"), roles=roles))
+        pool = "first" if p.get("kind") == "first" else ("owner" if p.get("kind") == "owner" else "team")
+        scores.append(dict(entity=e, pool=pool, idx=p.get("index", 0), rank=None, articles=p["articles"], in_title=p["in_title"],
+                           stories=p["stories"], wstories=p["wstories"], outlets=p["outlets"], months=p["months"], tone=p["tone"],
+                           top_outlets=p["top_outlets"], ru_excluded=p.get("ru_excluded", 0),
+                           extra=dict(heads=p.get("heads", []), pool_text=p.get("pool"), tg=p.get("tg"))))
+    # место человека внутри его группы (первые лица, владельцы, команда)
+    for pool in ("first", "owner", "team"):
+        grp = sorted([s for s in scores if s["pool"] == pool and s["entity"].startswith("p:")], key=lambda s: (-s["idx"], -s["stories"]))
+        for i, s in enumerate(grp, 1):
+            s["rank"] = i
+
+    json.dump(dict(sectors=sectors, companies=companies, people=people, outlets=outlets),
+              open(os.path.join(a.out, "entities.json"), "w", encoding="utf-8"), ensure_ascii=False)
+
+    months = meta["months"]
+    y1, m1 = map(int, months[-1].split("-"))
+    ps = months[0] + "-01"
+    pe = f"{y1}-{m1:02d}-{calendar.monthrange(y1, m1)[1]:02d}"
+    n = 0
+    with open(os.path.join(a.out, "hits.jsonl"), "w", encoding="utf-8") as f:
+        for site, url, title, date, ft, fx, tone, ru_only in hits:
+            if not (ps <= date <= pe):
+                continue
+            ms = [dict(entity=ent(e), in_title=e in ft, tone=tone.get(e, 0), ru_only=e in ru_only) for e in ft + fx]
+            f.write(json.dumps(dict(outlet=site, url=url, title=title, date=date, mentions=ms), ensure_ascii=False) + "\n")
+            n += 1
+    json.dump(dict(period_start=ps, period_end=pe, months=months, articles_total=meta["articles"], outlets_total=meta["outlets"],
+                   note=a.note or f"расчет от {meta.get('updated', '')}", scores=scores),
+              open(os.path.join(a.out, "run.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    print(json.dumps(dict(sectors=len(sectors), companies=len(companies), people=len(people), outlets=len(outlets),
+                          articles=n, scores=len(scores), period=[ps, pe]), ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

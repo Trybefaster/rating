@@ -3,3 +3,5 @@ state/
 __pycache__/
 *.pyc
 .pytest_cache/
+site/
+site.tmp/

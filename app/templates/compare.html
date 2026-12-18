@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Сравнение: {{ ent.name }}{% endblock %}
+{% block body %}
+<nav aria-label="Вы здесь"><ol class="crumbs"><li><a href="/kabinet">Кабинет</a></li><li><a href="/kabinet/kompaniya?e={{ ent.e }}">{{ ent.name }}</a></li><li aria-current="page">Сравнение</li></ol></nav>
+<header class="ph"><h1>{{ ent.name }} и конкуренты</h1>
+<p class="sub">Данные за {{ run.period_start.strftime('%d.%m.%Y') }} - {{ run.period_end.strftime('%d.%m.%Y') }}.</p></header>
+{% if not has_comp %}<p class="lk-card">Конкуренты пока не выбраны. <a href="/kabinet/kompaniya?e={{ ent.e }}">Выберите до 5 компаний отрасли</a>, и они появятся в этой таблице.</p>{% endif %}
+<div class="lk-tw"><table class="lk-tbl"><thead><tr><th scope="col">Компания</th><th scope="col">Место</th><th scope="col">Индекс</th><th scope="col">Публикации</th><th scope="col">В заголовке</th><th scope="col">Издания</th><th scope="col">Позитив</th><th scope="col">Негатив</th></tr></thead><tbody>
+{% for r in rows %}<tr{% if r.entity == ent.e %} class="lk-me"{% endif %}><th scope="row">{{ r.name }}{% if r.entity == ent.e %} <small>(вы)</small>{% endif %}</th><td>{{ r.rank }}</td><td>{{ r.idx }}</td><td>{{ r.articles }}</td><td>{{ r.in_title }}</td><td>{{ r.outlets }}</td><td>{{ r.tone.pos }}%</td><td>{{ r.tone.neg }}%</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="note lk-mt">Индекс считается одинаково для всех компаний отрасли: сюжеты с весом изданий, заголовки и число изданий. <a href="{{ SITE }}/metodika/">Методика</a>.</p>
+{% endblock %}

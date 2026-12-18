@@ -4,7 +4,7 @@
 - «Рейтинг: продажи» - регистрации, подтверждение компании, добавление компании, Instagram-аккаунты;
 - «Рейтинг: обращения» - уточнение данных, удаление, логотипы и фото.
 Номера воронок, этапов и полей храним в таблице settings, чтобы не создавать их повторно.
-Токен и адрес аккаунта лежат только в /opt/rating/.env на сервере.
+Токен и адрес аккаунта лежат на сервере: в /opt/rating/.env или в настройках, которые владелец ввел на странице администратора.
 """
 import logging
 import os
@@ -34,8 +34,32 @@ KINDS = {
 }
 
 
+_load = None  # читает сохраненные настройки amoCRM из базы: токен вводит владелец на странице администратора
+
+
+def use_settings(load):
+    global _load
+    _load = load
+
+
+def _conf():
+    sub, tok = os.environ.get("AMO_SUBDOMAIN", "").strip(), os.environ.get("AMO_TOKEN", "").strip()
+    if sub and tok:
+        return sub, tok
+    try:
+        v = _load() if _load else None
+    except Exception:
+        v = None
+    v = v or {}
+    return (v.get("subdomain") or sub or "").strip(), (v.get("token") or tok or "").strip()
+
+
+def token():
+    return _conf()[1]
+
+
 def subdomain():
-    s = os.environ.get("AMO_SUBDOMAIN", "").strip().lower()
+    s = _conf()[0].lower()
     s = re.sub(r"^https?://", "", s)
     s = s.split("/")[0]
     return s.split(".")[0] if s else ""
@@ -48,7 +72,7 @@ def base_url():
 
 
 def enabled():
-    return bool(subdomain() and os.environ.get("AMO_TOKEN", "").strip())
+    return bool(subdomain() and token())
 
 
 class AmoError(Exception):
@@ -57,7 +81,7 @@ class AmoError(Exception):
 
 def _client(transport=None):
     return httpx.Client(base_url=base_url(), timeout=20, transport=transport,
-                        headers={"Authorization": "Bearer " + os.environ.get("AMO_TOKEN", "").strip(), "Content-Type": "application/json"})
+                        headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
 
 
 def _check(r):

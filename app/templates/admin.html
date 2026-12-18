@@ -18,7 +18,7 @@
 </section>
 <section class="lk-mt"><h2>Заявки</h2>
 {% if reqs %}{% for r in reqs %}<article class="lk-card lk-req" id="r{{ r.id }}">
-<h3>№ {{ r.id }}. {{ {'correction': 'Уточнить данные', 'removal': 'Удаление из рейтинга', 'add_company': 'Добавить компанию'}[r.kind] }}: {{ r.ent.name if r.ent else (r.payload.who or '') }}</h3>
+<h3>№ {{ r.id }}. {{ {'correction': 'Уточнить данные', 'removal': 'Удаление из рейтинга', 'add_company': 'Добавить компанию', 'add_person': 'Добавить человека'}[r.kind] }}: {{ r.ent.name if r.ent else (r.payload.who or '') }}</h3>
 <p><small>{{ r.created_at.strftime('%d.%m.%Y %H:%M') }}, {{ r.email }}{% if r.email_confirmed_at %} (подтверждена кодом){% endif %}, почта на домене компании: {{ 'да' if r.domain_match else 'нет, проверьте вручную' }}</small></p>
 <dl class="lk-dl">{% for k, v in r.payload.items() %}<dt>{{ {'who': 'Кто', 'name': 'Заявитель', 'role': 'Должность', 'phone': 'Телефон', 'text': 'Текст', 'why': 'Основание', 'site': 'Сайт', 'sector': 'Отрасль'}.get(k, k) }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
 <form method="post" action="/admin/request/{{ r.id }}" class="frm lk-inline"><input type="hidden" name="csrf" value="{{ csrf }}">
@@ -41,6 +41,51 @@
 <td>{{ i.created_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ {'new': 'в очереди', 'collected': 'собран', 'published': 'на сайте', 'rejected': 'отклонен', 'removed': 'убран'}[i.status] }}</td>
 <td><form method="post" action="/admin/ig/{{ i.id }}" class="lk-actions"><input type="hidden" name="csrf" value="{{ csrf }}">{% for st, lb in [('published', 'На сайте'), ('rejected', 'Отклонить'), ('removed', 'Убрать')] %}{% if i.status != st %}<button class="btn btn-s" name="status" value="{{ st }}">{{ lb }}</button>{% endif %}{% endfor %}</form></td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="note">Пока никто не добавлял аккаунт.</p>{% endif %}
+</section>
+<section class="lk-mt" id="pe"><h2>Правки профилей</h2>
+{% if edits %}{% for ed in edits %}<article class="lk-card lk-req" id="pe{{ ed.id }}">
+<h3>{{ ed.entity }}</h3><p><small>{{ ed.created_at.strftime('%d.%m.%Y %H:%M') }}, {{ ed.email }}</small> <span class="lk-st lk-st-{{ ed.status }}">{{ {'pending': 'на проверке', 'approved': 'на сайте', 'rejected': 'отклонено'}[ed.status] }}</span></p>
+<dl class="lk-dl">{% for k, v in ed.fields.items() %}<dt>{{ labels.get(k, k) }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
+{% if ed.status == 'pending' %}<form method="post" action="/admin/profile/{{ ed.id }}" class="frm lk-inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="pn{{ ed.id }}">Заметка</label><input id="pn{{ ed.id }}" name="note">
+<div class="lk-actions"><button class="btn btn-s btn-pine" name="status" value="approved">Показать на сайте</button><button class="btn btn-s" name="status" value="rejected">Отклонить</button></div></form>{% endif %}
+</article>{% endfor %}{% else %}<p class="note">Правок пока нет.</p>{% endif %}
+</section>
+<section class="lk-mt" id="nastroyki"><h2>Данные рейтинга и доступ</h2>
+<p>{% if run %}Последний расчет: {{ run.period_start.strftime('%d.%m.%Y') }} - {{ run.period_end.strftime('%d.%m.%Y') }}, {{ run.articles_total }} статей, {{ run.outlets_total }} изданий, загружен {{ run.built_at.strftime('%d.%m.%Y %H:%M') }}.{% else %}Расчет в базу еще не загружен.{% endif %}
+В базе: компаний {{ data.companies }}, людей {{ data.people }}, изданий {{ data.outlets }}, статей с упоминаниями {{ data.articles }}, упоминаний {{ data.mentions }}, аккаунтов Instagram {{ data.ig }}.</p>
+<form method="post" action="/admin/nastroyka" class="lk-actions"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="pdf_gate">
+<span>PDF-паспорта: <b>{{ 'только после входа' if pdf_gate else 'открыты всем' }}</b></span>
+{% if pdf_gate %}<button class="btn btn-s" name="on" value="0">Открыть всем</button>{% else %}<button class="btn btn-s btn-pine" name="on" value="1">Выдавать после входа</button>{% endif %}</form>
+{% if downloads %}<details class="lk-mt"><summary>Последние скачивания PDF ({{ downloads|length }})</summary><ul>{% for d in downloads %}<li>{{ d.at.strftime('%d.%m.%Y %H:%M') }}: {{ d.email or 'без входа' }}, {{ d.file }}</li>{% endfor %}</ul></details>{% endif %}
+</section>
+<section class="lk-mt" id="podpiski"><h2>Подписки</h2>
+{% if request.query_params.get('err') == 'nouser' %}<p class="frm-e" role="alert">Пользователя с такой почтой нет: он должен сначала войти в кабинет.</p>{% endif %}
+<form method="post" action="/admin/podpiska" class="frm lk-inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="s-mail">Почта пользователя</label><input id="s-mail" name="email" type="email" required>
+<label for="s-days">Дней доступа</label><input id="s-days" name="days" type="number" min="1" max="3660" value="30">
+<div class="lk-actions"><button class="btn btn-s btn-pine" name="action" value="grant">Открыть полный доступ</button><button class="btn btn-s" name="action" value="stop">Закрыть доступ</button></div></form>
+{% if subs %}<ul>{% for sb in subs %}<li>{{ sb.email }}: {{ sb.plan }}, {{ {'active': 'действует', 'expired': 'истекла', 'cancelled': 'закрыта'}[sb.status] }}{% if sb.ends_at %} до {{ sb.ends_at.strftime('%d.%m.%Y') }}{% endif %}</li>{% endfor %}</ul>{% else %}<p class="note">Подписок пока нет. Оплата на сайте не подключена: доступ открывается здесь после оплаты счета.</p>{% endif %}
+</section>
+<section class="lk-mt" id="klyuchi"><h2>Ключи: почта и amoCRM</h2>
+{% set kerr = request.query_params.get('err') %}{% set kok = request.query_params.get('ok') %}
+{% if kok == 'mail' %}<p class="lk-ok" role="status">Ключ почты заменен, проверочное письмо отправлено вам.</p>{% endif %}
+{% if kok == 'amo' %}<p class="lk-ok" role="status">amoCRM подключена: воронки появятся в течение минуты, заявки из очереди уйдут следом.</p>{% endif %}
+{% if kerr == 'mailkey' %}<p class="frm-e" role="alert">Ключ Resend начинается с re_ и не содержит пробелов.</p>{% endif %}
+{% if kerr == 'mailsend' %}<p class="frm-e" role="alert">Проверочное письмо с новым ключом не ушло, прежний ключ оставлен.</p>{% endif %}
+{% if kerr == 'amo' %}<p class="frm-e" role="alert">Проверьте адрес аккаунта amoCRM и долгосрочный токен.</p>{% endif %}
+<p>Почта: <b>{{ 'подключена' if mail_on else 'не подключена' }}</b>. amoCRM: <b>{{ 'подключена' if crm_on else 'не подключена' }}</b>. Значения ключей на страницах не показываются.</p>
+<details><summary>Заменить ключ почты (Resend)</summary>
+<form method="post" action="/admin/klyuchi" class="frm lk-inline" autocomplete="off"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="what" value="mail">
+<label for="k-mail">Ключ Resend</label><input id="k-mail" name="key" type="password" required autocomplete="off">
+<label for="k-from">Отправитель, если нужен другой</label><input id="k-from" name="sender">
+<button class="btn btn-s btn-pine" type="submit">Заменить</button></form></details>
+<details><summary>Подключить или заменить amoCRM</summary>
+<form method="post" action="/admin/klyuchi" class="frm lk-inline" autocomplete="off"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="what" value="amo">
+<label for="k-sub">Адрес аккаунта, например panpro.amocrm.ru</label><input id="k-sub" name="subdomain" required>
+<label for="k-tok">Долгосрочный токен</label><input id="k-tok" name="token" type="password" required autocomplete="off">
+<button class="btn btn-s btn-pine" type="submit">Подключить</button></form>
+<p class="note">Токен: amoCRM, Настройки, Интеграции, Создать интеграцию, вкладка с ключами, долгосрочный токен.</p></details>
 </section>
 <section class="lk-mt" id="crm"><h2>amoCRM</h2>
 <p>{% if crm_on %}Подключено.{% else %}Не подключено: заявки копятся в очереди и уйдут, когда на сервере появится токен (ops/set-amo-key.sh).{% endif %}

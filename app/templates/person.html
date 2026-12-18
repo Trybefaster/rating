@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block title %}{{ ent.name }}{% endblock %}
+{% block body %}
+<nav aria-label="Вы здесь"><ol class="crumbs"><li><a href="/kabinet">Кабинет</a></li><li aria-current="page">{{ ent.name }}</li></ol></nav>
+<header class="ph"><h1>{{ ent.name }}</h1>
+<p class="sub">{{ ent.role or '' }} <a href="{{ ent.url }}">Страница в рейтинге</a></p></header>
+{% if saved == 'media' %}<p class="lk-ok" role="status">Фото получили: появится на сайте после проверки, обычно в течение рабочего дня.</p>{% endif %}
+{% if saved == 'profil' %}<p class="lk-ok" role="status">Правки получили: появятся на сайте после проверки.</p>{% endif %}
+{% if err %}<p class="frm-e" role="alert">{{ {'consent': 'Отметьте согласие на публикацию фото.', 'size': 'Файл пустой или больше 5 МБ. Загрузите PNG, JPG или WebP до 5 МБ.', 'format': 'Не получилось открыть файл как изображение. Загрузите PNG, JPG или WebP.', 'rate': 'Слишком много действий за час. Попробуйте позже.', 'ig': 'Проверьте имя аккаунта Instagram: только латинские буквы, цифры, точка и подчеркивание.', 'empty': 'Изменений нет: данные совпадают с тем, что уже на сайте.'}.get(err, 'Не получилось. Попробуйте еще раз.') }}</p>{% endif %}
+{% if not link %}
+<form class="frm lk-card" method="post" action="/kabinet/chelovek"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="e" value="{{ ent.e }}">
+<h2>Это ваша страница?</h2><p class="note">Проверим, что запрос от вас, и откроем доступ к странице.</p>
+<label for="f-proof">Как подтвердить, что это вы</label><textarea id="f-proof" name="proof" rows="3" placeholder="Например: рабочая почта, ссылка на ваш аккаунт в соцсетях или телефон приемной"></textarea>
+<button class="btn btn-pine" type="submit">Отправить на проверку</button></form>
+{% elif link.status != 'confirmed' %}
+<section class="lk-card"><h2>{{ 'Доступ на проверке' if link.status == 'pending' else 'Доступ не подтвержден' }}</h2><p>{% if link.status == 'pending' %}Проверяем, что запрос от вас: обычно в течение рабочего дня. Ответ придет на {{ user.email }}.{% else %}Мы не смогли подтвердить, что страница ваша. Напишите на fedor@panpro.agency.{% endif %}</p></section>
+{% else %}
+<div class="lk-grid">
+<form class="frm lk-card" method="post" action="/kabinet/chelovek/foto" enctype="multipart/form-data">
+<h2>Ваше фото</h2><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="e" value="{{ ent.e }}">
+{% for mm in media %}<p class="note">{{ 'На сайте' if mm.status == 'approved' else 'На проверке' }}: загружено {{ mm.created_at.strftime('%d.%m.%Y') }}.</p>{% endfor %}
+<label for="f-photo">Портрет: лицо крупно, от 400 пикселей по меньшей стороне, PNG, JPG или WebP до 5 МБ</label>
+<input id="f-photo" name="file" type="file" accept="image/png,image/jpeg,image/webp" required>
+<label for="f-src">Автор фото для подписи на сайте</label><input id="f-src" name="source" placeholder="Например: личный архив">
+<label class="frm-c"><input type="checkbox" name="consent" value="1" required> Это мое фото, я разрешаю показать его в рейтинге</label>
+<button class="btn btn-pine" type="submit">Загрузить фото</button>
+</form>
+<form class="frm lk-card" method="post" action="/kabinet/profil-stranitsy">
+<h2>Данные на странице</h2><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="e" value="{{ ent.e }}">
+<label for="f-ig">Instagram</label><input id="f-ig" name="instagram" value="{{ now.instagram or '' }}" placeholder="имя аккаунта без @">
+<label for="f-about">Коротко о себе, до 600 знаков</label><textarea id="f-about" name="about" rows="5" maxlength="600">{{ now.about or '' }}</textarea>
+<button class="btn" type="submit">Отправить на проверку</button>
+{% for ed in edits if ed.status == 'pending' %}<p class="note">Правка от {{ ed.created_at.strftime('%d.%m.%Y') }} на проверке.</p>{% endfor %}
+</form>
+</div>
+<p class="lk-actions lk-mt"><a class="btn btn-s btn-pine" href="/kabinet/publikatsii?e={{ ent.e }}">Все публикации обо мне</a><a class="btn btn-s" href="/utochnit?e={{ ent.e }}">Уточнить должность или данные</a><a class="btn btn-s" href="/udalenie?e={{ ent.e }}">Запросить удаление из рейтинга</a></p>
+{% endif %}
+{% endblock %}

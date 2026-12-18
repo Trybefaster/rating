@@ -1,4 +1,4 @@
-# Личный кабинет рейтинга публичности: база, приложение и Caddy (HTTPS).
+# Рейтинг публичности: база, приложение (кабинет, заявки, данные рейтинга) и Caddy (HTTPS, страницы сайта из папки site).
 # Секреты лежат только на сервере в /opt/rating/.env (создает ops/bootstrap.sh), в репозитории их нет.
 services:
   db:
@@ -26,10 +26,15 @@ services:
       DATABASE_URL: postgresql://lk:${DB_PASSWORD}@db:5432/lk
       MEDIA_DIR: /data/media
       STATE_DIR: /state
+      SITE_DIR: /srv/site
+      # Адреса меняются здесь, а не на сервере: этап 2 (весь сайт на сервере) включается изменением в репозитории
+      BASE_URL: https://lk.rating.panpro.agency
+      SITE_URL: https://rating.panpro.agency
       APP_VERSION: ${APP_VERSION:-dev}
     volumes:
       - media:/data/media
       - ./state:/state:ro
+      - ./site:/srv/site:ro
     depends_on:
       db:
         condition: service_healthy
@@ -40,7 +45,8 @@ services:
       - "80:80"
       - "443:443"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy:ro
+      - ./site:/srv/site:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

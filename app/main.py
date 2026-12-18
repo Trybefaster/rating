@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -45,6 +46,9 @@ if not SECRET:
 BASE_URL = os.environ.get("BASE_URL", "https://lk.rating.panpro.agency").rstrip("/")
 SITE_URL = os.environ.get("SITE_URL", "https://rating.panpro.agency").rstrip("/")
 NOTIFY = os.environ.get("NOTIFY_EMAIL", "fedor@panpro.agency")
+# Первая настройка без входа на сервер: владелец открывает страницу с одноразовым ключом и сам вводит ключ почты.
+# Страница работает, пока администратор ни разу не вошел в кабинет; дальше ключи меняются только в /admin.
+SETUP_TOKEN = os.environ.get("SETUP_TOKEN", "").strip()
 ADMINS = {x.strip().lower() for x in os.environ.get("ADMIN_EMAILS", "fedor@panpro.agency").split(",") if x.strip()}
 MEDIA = os.environ.get("MEDIA_DIR", "/data/media")
 STATE = os.environ.get("STATE_DIR", "/state")
@@ -61,6 +65,9 @@ async def lifespan(_app):
     pool = ConnectionPool(DB_URL, min_size=1, max_size=8, kwargs={"row_factory": dict_row, "autocommit": True}, open=False)
     pool.open(wait=True, timeout=60)
     migrate()
+    catalog.use_db(q)
+    mail.use_settings(lambda: setting("secret:resend"))
+    amo.use_settings(lambda: setting("secret:amo"))
     cleanup()
     _stop.clear()
     worker = None
@@ -81,6 +88,16 @@ T = Jinja2Templates(directory=os.path.join(HERE, "templates"))
 T.env.globals.update(SITE=SITE_URL, BASE=BASE_URL)
 
 COOKIE_S, COOKIE_C = "lk_s", "lk_c"
+# куда вернуть человека после входа: страница компании или человека либо PDF-паспорт
+NEXT_RE = re.compile(r"^(?:[cp]:[a-z0-9/_-]+|pdf:[a-z]+-[a-z0-9-]+)$")
+
+
+def next_entity(nxt):
+    """Сущность рейтинга, с которой человек пришел: "pdf:eda-danone" -> "c:eda/danone"."""
+    if (nxt or "").startswith("pdf:"):
+        sector, _, slug = nxt[4:].partition("-")
+        return f"c:{sector}/{slug}"
+    return nxt
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}$")
 SESSION_DAYS = 30
 MAX_UPLOAD = 5 * 1024 * 1024
@@ -310,6 +327,66 @@ def home(req: Request):
     return render(req, "home.html", user=user, csrf=csrf)
 
 
+def setup_open(token):
+    return bool(len(SETUP_TOKEN) >= 24 and secrets.compare_digest(token or "", SETUP_TOKEN) and not setting("setup_done"))
+
+
+@app.get("/pervaya-nastroyka/{token}", response_class=HTMLResponse)
+def setup_form(req: Request, token: str):
+    if not setup_open(token):
+        return render(req, "error.html", {"title": "Страница не найдена", "text": "Первая настройка уже выполнена или ссылка неверна."}, 404)
+    return render(req, "setup.html", {"token": token, "mail_on": mail.configured(), "notify": NOTIFY})
+
+
+@app.post("/pervaya-nastroyka/{token}", response_class=HTMLResponse)
+def setup_save(req: Request, token: str, key: str = Form(""), sender: str = Form("")):
+    if not rate_ok("setup:" + ip_of(req), 12, 3600) or not setup_open(token):
+        return render(req, "error.html", {"title": "Страница не найдена", "text": "Первая настройка уже выполнена или ссылка неверна."}, 404)
+    key = (key or "").strip()
+    sender = clean(sender, 120)
+    ctx = {"token": token, "mail_on": mail.configured(), "notify": NOTIFY}
+    if not re.fullmatch(r"re_[A-Za-z0-9_-]{16,120}", key):
+        return render(req, "setup.html", {**ctx, "err": "Ключ Resend начинается с re_ и не содержит пробелов. Скопируйте его целиком."}, 400)
+    ok, why = mail.send(NOTIFY, "Рейтинг публичности: почта кабинета подключена",
+                        "Это проверочное письмо. Вход в кабинет по коду теперь работает: " + BASE_URL + "/vhod",
+                        key=key, sender=sender or None, detail=True)
+    if not ok:
+        return render(req, "setup.html", {**ctx, "err": "Проверочное письмо не ушло, ключ не сохранен. " + why}, 400)
+    setting("secret:resend", {"key": key, **({"from": sender} if sender else {})})
+    audit(None, "mail_key_set", {"via": "setup"})
+    return render(req, "setup.html", {**ctx, "done": True, "mail_on": True})
+
+
+@app.post("/admin/klyuchi")
+def admin_keys(req: Request, what: str = Form(""), key: str = Form(""), sender: str = Form(""), subdomain: str = Form(""),
+               token: str = Form(""), csrf: str = Form("")):
+    """Заменить ключ почты или подключить amoCRM. Значения только записываются: на страницах они не показываются."""
+    user, cs = need_admin(req)
+    if not user or not csrf_ok(req, csrf, cs):
+        return redirect("/admin")
+    if what == "mail":
+        key, sender = (key or "").strip(), clean(sender, 120)
+        if not re.fullmatch(r"re_[A-Za-z0-9_-]{16,120}", key):
+            return redirect("/admin?err=mailkey#klyuchi")
+        ok, _why = mail.send(user["email"], "Рейтинг публичности: ключ почты заменен", "Это проверочное письмо: новый ключ работает.",
+                             key=key, sender=sender or None, detail=True)
+        if not ok:
+            return redirect("/admin?err=mailsend#klyuchi")
+        setting("secret:resend", {"key": key, **({"from": sender} if sender else {})})
+        audit(user["id"], "mail_key_set", {"via": "admin"})
+        return redirect("/admin?ok=mail#klyuchi")
+    if what == "amo":
+        sub = re.sub(r"^https?://", "", (subdomain or "").strip().lower()).split("/")[0]
+        tok = (token or "").strip()
+        if not re.fullmatch(r"[a-z0-9-]{2,60}(?:\.(?:amocrm\.ru|amocrm\.com|kommo\.com))?", sub) or not (40 <= len(tok) <= 4000) or re.search(r"\s", tok):
+            return redirect("/admin?err=amo#klyuchi")
+        setting("secret:amo", {"subdomain": sub, "token": tok})
+        setting("amo", {})  # воронки и поля найдем заново под новым подключением
+        audit(user["id"], "amo_key_set")
+        return redirect("/admin?ok=amo#klyuchi")
+    return redirect("/admin#klyuchi")
+
+
 @app.get("/vhod", response_class=HTMLResponse)
 def login_form(req: Request, e: str = ""):
     return render(req, "vhod.html", {"next": e})
@@ -332,7 +409,7 @@ def login_send(req: Request, email: str = Form(""), csrf: str = Form(""), next: 
                    f"Если вы не запрашивали вход, просто удалите это письмо.\n\n{BASE_URL}")
     if not ok:
         return render(req, "vhod.html", {"err": "Не удалось отправить письмо. Попробуйте через несколько минут или напишите на " + NOTIFY + ".", "email": email}, 502)
-    resp = redirect("/vhod/kod" + ("?e=" + next if next and re.match(r"^[cp]:[a-z0-9/_-]+$", next) else ""))
+    resp = redirect("/vhod/kod" + ("?e=" + next if next and NEXT_RE.match(next) else ""))
     resp.set_cookie("lk_e", email, httponly=True, secure=not DEV, samesite="lax", max_age=900)
     return resp
 
@@ -367,16 +444,23 @@ def code_check(req: Request, code: str = Form(""), csrf: str = Form(""), consent
     if not user:
         user = q("insert into users (email, consent_at, is_admin) values (%s, now(), %s) returning *", (email, email in ADMINS), one=True)
         audit(user["id"], "user_created")
-        ent0 = catalog.entity(next) if next and re.match(r"^[cp]:[a-z0-9/_-]+$", next) else None
-        crm("registration", {"email": email, "entity_name": ent0["name"] if ent0 else None, "page": ent0.get("url") if ent0 else None})
+        ent0 = catalog.entity(next_entity(next)) if next and NEXT_RE.match(next) else None
+        crm("registration", {"email": email, "entity_name": ent0["name"] if ent0 else None, "page": ent0.get("url") if ent0 else None,
+                             "source": "PDF-паспорт" if (next or "").startswith("pdf:") else None})
     else:
         q("update users set last_login=now(), is_admin=%s where id=%s", (email in ADMINS, user["id"]))
+    if email in ADMINS and not setting("setup_done"):
+        setting("setup_done", {"at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+        audit(user["id"], "setup_done")
     tok = secrets.token_urlsafe(32)
     q("insert into sessions (token_hash, user_id, csrf, expires_at) values (%s, %s, %s, now() + make_interval(days => %s))",
       (h("s", tok), user["id"], secrets.token_urlsafe(24), SESSION_DAYS))
     dest = "/kabinet"
-    if next and re.match(r"^[cp]:[a-z0-9/_-]+$", next) and catalog.entity(next):
-        dest = "/kabinet/kompaniya?e=" + next
+    if next and NEXT_RE.match(next):
+        if next.startswith("pdf:"):
+            dest = "/pdf/" + next[4:] + ".pdf"
+        elif catalog.entity(next):
+            dest = ("/kabinet/kompaniya?e=" if next.startswith("c:") else "/kabinet/chelovek?e=") + next
     resp = redirect(dest)
     resp.set_cookie(COOKIE_S, tok, httponly=True, secure=not DEV, samesite="lax", max_age=SESSION_DAYS * 86400)
     resp.delete_cookie("lk_e")
@@ -468,7 +552,8 @@ def company_page(req, user, cs, ent, link):
         media += q("select * from media where entity=%s and status in ('approved','pending') order by created_at desc", (first["e"],))
     comp = {r["competitor"] for r in q("select competitor from competitors where user_id=%s and entity=%s", (user["id"], e))}
     same = [c for c in catalog.companies() if c.get("sector") == ent.get("sector") and c["e"] != e]
-    return render(req, "company.html", {"ent": ent, "link": link, "media": media, "first": first, "comp": comp, "same": same,
+    profile = q("select site, instagram, about, press_contact from companies where entity=%s", (e,), one=True) or {}
+    return render(req, "company.html", {"ent": ent, "link": link, "media": media, "first": first, "comp": comp, "same": same, "profile": profile,
                                         "saved": req.query_params.get("ok"), "err": req.query_params.get("err")}, user=user, csrf=cs)
 
 
@@ -551,6 +636,7 @@ FORMS = {
     "utochnit": ("correction", "Уточнить данные", "Опишите, что исправить: тезка, чужая публикация, неверная должность или ссылка. Исправим в ближайшее обновление."),
     "udalenie": ("removal", "Запросить удаление из рейтинга", "Компания или сам человек может попросить удалить свою страницу. Проверяем, что запрос от компании или от самого человека, и отвечаем в течение 3 рабочих дней."),
     "dobavit": ("add_company", "Добавить компанию в рейтинг", "Найдем публикации о компании за полгода, покажем предварительное место и включим в рейтинг после проверки."),
+    "dobavit-cheloveka": ("add_person", "Добавить человека в рейтинг", "Первое лицо, владелец или топ-менеджер компании. Проверим должность по открытым источникам, найдем публикации за полгода и включим в рейтинг после проверки."),
 }
 
 
@@ -583,7 +669,8 @@ def admin(req: Request):
     crm_st = q("select status, count(*) n, max(last_error) filter (where last_error is not null) err from crm_outbox group by status")
     ig = q("select * from ig_requests order by (status='new') desc, created_at desc limit 500")
     return render(req, "admin.html", {"reqs": reqs, "links": links, "media": media, "stats": stats, "excl": excl, "ig": ig,
-                                      "crm": {r["status"]: r for r in crm_st}, "crm_on": amo.enabled()}, user=user, csrf=cs)
+                                      "crm": {r["status"]: r for r in crm_st}, "crm_on": amo.enabled(), "mail_on": mail.configured(), **RATING["admin_extra"]()},
+                  user=user, csrf=cs)
 
 
 @app.post("/admin/request/{rid}")
@@ -760,8 +847,9 @@ def form_post(slug):
         if not csrf_ok(req, csrf, cs):
             return render(req, "form.html", {**ctx, "err": "Страница устарела. Обновите ее и отправьте еще раз."}, 400, user, cs)
         mail_to = norm_email(user["email"] if user else f["email"])
-        need = ["name", "role"] + (["why"] if kind == "removal" else ["text"] if kind == "correction" else ["who", "site"])
-        if not ent and kind != "add_company":
+        need = ["name", "role"] + (["why"] if kind == "removal" else ["text"] if kind == "correction" else
+                                   ["who", "text"] if kind == "add_person" else ["who", "site"])
+        if not ent and kind not in ("add_company", "add_person"):
             need.append("who")
         if not user:
             need.append("email")
@@ -928,6 +1016,10 @@ def ig_add(req: Request, csrf: str = Form(""), handle: str = Form(""), name: str
     audit(user["id"] if user else None, "ig_add", {"id": row["id"]})
     return render(req, "ig_done.html", {"f": f}, 200, user, cs)
 
+
+import routes_rating  # noqa: E402
+
+RATING = routes_rating.register(app, sys.modules[__name__])
 
 for _slug in FORMS:
     app.add_api_route("/" + _slug, form_get(_slug), methods=["GET"], response_class=HTMLResponse)

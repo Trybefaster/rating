@@ -1,5 +1,5 @@
 #!/bin/bash
-# Первая настройка сервера кабинета (Ubuntu 22.04/24.04, от root). Запускается один раз из «Настроить сервер рейтинга.command».
+# Первая настройка сервера рейтинга (Ubuntu 22.04/24.04, от root или через sudo). Запускается один раз.
 # Повторный запуск безопасен: ключи и база сохраняются.
 set -euo pipefail
 REPO=https://github.com/Trybefaster/rating.git
@@ -8,17 +8,11 @@ say() { echo; echo "==> $*"; }
 [ "$(id -u)" = 0 ] || { echo "Нужен вход под root"; exit 1; }
 . /etc/os-release; echo "Система: ${PRETTY_NAME}"
 
+# Ключи почты и amoCRM здесь не спрашиваем: владелец вводит их сам на странице первой настройки и в /admin.
+# При запуске из терминала с AUTO=0 можно ввести ключ Resend сразу.
 RESEND_KEY=""
-if [ ! -f "$DIR/.env" ]; then
-  echo
-  read -r -s -p "Вставьте ключ Resend (начинается с re_) и нажмите Enter: " RESEND_KEY </dev/tty; echo
-  [ -n "$RESEND_KEY" ] || echo "Ключ не введен: письма с кодом не будут уходить. Добавить позже: /opt/rating/ops/set-mail-key.sh"
-fi
-AMO_SUB=""; AMO_KEY=""
-if [ ! -f "$DIR/.env" ]; then
-  echo
-  read -r -p "amoCRM: адрес аккаунта, например panpro.amocrm.ru (Enter - подключить позже): " AMO_SUB </dev/tty
-  if [ -n "$AMO_SUB" ]; then read -r -s -p "Долгосрочный токен amoCRM и Enter: " AMO_KEY </dev/tty; echo; fi
+if [ ! -f "$DIR/.env" ] && [ "${AUTO:-1}" = "0" ] && [ -t 0 ]; then
+  read -r -s -p "Ключ Resend (начинается с re_), Enter - ввести позже на странице настройки: " RESEND_KEY </dev/tty; echo
 fi
 
 say "Обновляю систему и ставлю пакеты, 5-10 минут"
@@ -43,25 +37,25 @@ APT::Periodic::Unattended-Upgrade "1";' > /etc/apt/apt.conf.d/20auto-upgrades
 if ! swapon --show | grep -q .; then fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
 timedatectl set-timezone Asia/Almaty || true
 
-say "Код кабинета из GitHub"
+say "Код из GitHub: приложение (ветка server) и страницы рейтинга (ветка main)"
 if [ -d "$DIR/.git" ]; then git -C "$DIR" fetch -q origin server && git -C "$DIR" reset -q --hard origin/server
 else git clone -q --branch server --single-branch "$REPO" "$DIR"; fi
-mkdir -p "$DIR/state" /var/backups/rating
+if [ -d "$DIR/site/.git" ]; then git -C "$DIR/site" fetch -q --depth 1 origin main && git -C "$DIR/site" reset -q --hard FETCH_HEAD
+else git clone -q --depth 1 --branch main --single-branch "$REPO" "$DIR/site"; fi
+mkdir -p "$DIR/state/bundle" /var/backups/rating
 if [ ! -f "$DIR/.env" ]; then
   umask 077
   cat > "$DIR/.env" <<E
 DB_PASSWORD=$(openssl rand -hex 24)
 APP_SECRET=$(openssl rand -hex 32)
+SETUP_TOKEN=$(openssl rand -hex 24)
 RESEND_API_KEY=${RESEND_KEY}
 MAIL_FROM=Рейтинг публичности <no-reply@panpro.agency>
 NOTIFY_EMAIL=fedor@panpro.agency
 ADMIN_EMAILS=fedor@panpro.agency
-AMO_SUBDOMAIN=${AMO_SUB}
-AMO_TOKEN=${AMO_KEY}
-BASE_URL=https://lk.rating.panpro.agency
-SITE_URL=https://rating.panpro.agency
 E
 fi
+grep -q '^SETUP_TOKEN=' "$DIR/.env" || echo "SETUP_TOKEN=$(openssl rand -hex 24)" >> "$DIR/.env"
 chmod 600 "$DIR/.env"; chmod +x "$DIR"/ops/*.sh
 
 say "Сборка и запуск, 3-5 минут"
@@ -83,7 +77,14 @@ IP=$(curl -fsS --max-time 5 https://ifconfig.me 2>/dev/null || hostname -I | awk
 echo
 if [ -n "$ok" ]; then
   echo "Готово. Сервер работает: http://$IP"
-  echo "Когда запись DNS lk.rating.panpro.agency будет указывать на $IP, кабинет откроется на https://lk.rating.panpro.agency, сертификат выпустится сам."
+  echo "Запись DNS: lk.rating.panpro.agency  A  $IP. После нее кабинет откроется на https://lk.rating.panpro.agency, сертификат выпустится сам."
+  if docker compose exec -T app python -c "import urllib.request,json,sys; sys.exit(0 if json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4))['mail'] else 1)" >/dev/null 2>&1; then
+    echo "Почта подключена."
+  else
+    echo "Почта не подключена. Страница первой настройки (ключ Resend вводит владелец):"
+    echo "  https://lk.rating.panpro.agency/pervaya-nastroyka/$(grep '^SETUP_TOKEN=' "$DIR/.env" | cut -d= -f2)"
+  fi
 else
-  echo "Приложение пока не ответило. Пришлите в чат последние 30 строк вывода выше."
+  echo "Приложение пока не ответило. Последние строки журнала:"
+  docker compose logs --tail 30 app || true
 fi

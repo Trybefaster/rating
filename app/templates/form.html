@@ -12,6 +12,9 @@
 <label for="f-who">Название компании</label><input id="f-who" name="who" required value="{{ f.who or '' }}"{% if 'who' in miss %} aria-invalid="true"{% endif %}>
 <label for="f-site">Сайт компании</label><input id="f-site" name="site" required inputmode="url" value="{{ f.site or '' }}" placeholder="company.kz"{% if 'site' in miss %} aria-invalid="true"{% endif %}>
 <label for="f-sector">Отрасль</label><input id="f-sector" name="sector" value="{{ f.sector or '' }}" placeholder="Например: страхование">
+{% elif kind == 'add_person' %}
+<label for="f-who">Имя и фамилия человека</label><input id="f-who" name="who" required value="{{ f.who or '' }}"{% if 'who' in miss %} aria-invalid="true"{% endif %}>
+<label for="f-site">Ссылка на страницу руководства на сайте компании, если есть</label><input id="f-site" name="site" inputmode="url" value="{{ f.site or '' }}" placeholder="https://company.kz/about/management">
 {% else %}
 <label for="f-who">Название компании или имя и фамилия</label><input id="f-who" name="who" required value="{{ f.who or '' }}"{% if 'who' in miss %} aria-invalid="true"{% endif %}>
 {% endif %}
@@ -23,6 +26,7 @@
 <label for="f-tel">Телефон, если удобно</label><input id="f-tel" name="phone" type="tel" autocomplete="tel" value="{{ f.phone or '' }}">
 {% if kind == 'removal' %}<label for="f-why">Основание</label><textarea id="f-why" name="why" rows="4" required{% if 'why' in miss %} aria-invalid="true"{% endif %}>{{ f.why or '' }}</textarea>
 {% elif kind == 'correction' %}<label for="f-text">Что исправить</label><textarea id="f-text" name="text" rows="5" required{% if 'text' in miss %} aria-invalid="true"{% endif %}>{{ f.text or '' }}</textarea>
+{% elif kind == 'add_person' %}<label for="f-text">Компания и должность этого человека</label><textarea id="f-text" name="text" rows="3" required{% if 'text' in miss %} aria-invalid="true"{% endif %}>{{ f.text or '' }}</textarea>
 {% else %}<label for="f-text">Комментарий, если нужно</label><textarea id="f-text" name="text" rows="3">{{ f.text or '' }}</textarea>{% endif %}
 <label class="frm-c"><input type="checkbox" name="ok" value="1" required> {% if kind == 'removal' %}Я представляю эту компанию или являюсь этим человеком. {% endif %}Согласен на обработку указанных данных для рассмотрения заявки по <a href="/politika" target="_blank">правилам обработки данных</a></label>
 <button class="btn btn-pine" type="submit">Отправить заявку</button>
@@ -30,6 +34,7 @@
 <aside class="frm-a"><h2>Как работаем</h2><ol class="frm-s">
 {% if kind == 'removal' %}<li>Проверяем, что запрос от самой компании или от самого человека: почта на домене компании или звонок по официальному телефону.</li><li>Отвечаем в течение 3 рабочих дней.</li><li>Удаляем страницу в ближайшее обновление сайта.</li>
 {% elif kind == 'correction' %}<li>Проверяем ошибку по публикациям.</li><li>Отвечаем в течение 10 рабочих дней.</li><li>Исправляем в ближайшее обновление. Индекс по просьбе не меняется: он считается для всех одинаково.</li>
+{% elif kind == 'add_person' %}<li>Проверяем должность по сайту компании и открытым источникам.</li><li>Собираем публикации за полгода.</li><li>Включаем в рейтинг в ближайшее обновление. Фото ставим только то, что загрузит сам человек или его компания.</li>
 {% else %}<li>Собираем публикации о компании за полгода.</li><li>Показываем предварительное место.</li><li>Включаем в рейтинг в ближайшее обновление.</li>{% endif %}
 </ol><p class="note">Вопросы: <a href="mailto:fedor@panpro.agency">fedor@panpro.agency</a>.</p></aside>
 </div>

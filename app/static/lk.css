@@ -46,3 +46,6 @@
 .lk-inline{gap:6px}
 .lk-ft{border-top:1px solid var(--line);padding:18px 0 28px;color:var(--mute);font-size:14px}
 @media (max-width:760px){.lk-hero,.lk-grid{grid-template-columns:minmax(0,1fr);gap:22px}.lk-main h1{font-size:28px}.lk-nav{gap:12px;font-size:15px}.brand-t small{display:none}.lk-card{padding:18px}}
+.lk-me th,.lk-me td{background:var(--pine-t)}
+.lk-tbl th[scope=row]{font-weight:600}
+details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}

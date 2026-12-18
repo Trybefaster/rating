@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Первая настройка{% endblock %}
+{% block body %}
+<div class="lk-narrow">
+<h1>Первая настройка кабинета</h1>
+{% if done %}
+<p class="lk-ok" role="status">Ключ сохранен, проверочное письмо отправлено на {{ notify }}.</p>
+<p>Если письмо пришло, вход по коду работает. Войдите в кабинет: после первого входа администратора эта страница закроется.</p>
+<p class="lk-actions"><a class="btn btn-pine" href="/vhod">Войти в кабинет</a></p>
+{% else %}
+<p class="sub">Кабинет отправляет коды входа и уведомления через Resend. Вставьте ключ Resend: он сохранится на сервере и нигде не показывается.</p>
+{% if err %}<p class="frm-e" role="alert">{{ err }}</p>{% endif %}
+<form class="frm lk-card" method="post" action="/pervaya-nastroyka/{{ token }}" autocomplete="off">
+<label for="f-key">Ключ Resend (начинается с re_)</label>
+<input id="f-key" name="key" type="password" required autocomplete="off" spellcheck="false" autocapitalize="off">
+<label for="f-from">Отправитель, если нужен другой</label>
+<input id="f-from" name="sender" placeholder="Рейтинг публичности <no-reply@panpro.agency>">
+<button class="btn btn-pine" type="submit">Сохранить и отправить проверочное письмо</button>
+<p class="note">Проверочное письмо уйдет на {{ notify }}. Если Resend вернет ошибку, ключ не сохранится, а причина появится здесь.</p>
+</form>
+{% if mail_on %}<p class="note">Почта уже подключена. Новый ключ заменит прежний.</p>{% endif %}
+{% endif %}
+</div>
+{% endblock %}

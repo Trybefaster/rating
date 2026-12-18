@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}Публикации: {{ ent.name }}{% endblock %}
+{% block body %}
+{% set back = ('/kabinet/kompaniya?e=' if ent.e.startswith('c:') else '/kabinet/chelovek?e=') ~ ent.e %}
+<nav aria-label="Вы здесь"><ol class="crumbs"><li><a href="/kabinet">Кабинет</a></li><li><a href="{{ back }}">{{ ent.name }}</a></li><li aria-current="page">Публикации</li></ol></nav>
+<header class="ph"><h1>Публикации: {{ ent.name }}</h1>
+<p class="sub">За {{ run.period_start.strftime('%d.%m.%Y') }} - {{ run.period_end.strftime('%d.%m.%Y') }}: {{ stat.n }} публикаций в {{ stat.outlets }} изданиях, в заголовке {{ stat.heads }}, позитив {{ stat.pos }}, негатив {{ stat.neg }}.
+<a href="/kabinet/publikatsii.csv?e={{ ent.e }}">Скачать все в CSV</a></p></header>
+<form class="frm lk-inline lk-card" method="get" action="/kabinet/publikatsii"><input type="hidden" name="e" value="{{ ent.e }}">
+<label for="f-mes">Месяц</label><select id="f-mes" name="mes" class="lk-sel"><option value="">Все месяцы</option>{% for mo in months %}<option value="{{ mo.ym }}"{% if mes == mo.ym %} selected{% endif %}>{{ mo.ym[5:] }}.{{ mo.ym[:4] }} ({{ mo.n }})</option>{% endfor %}</select>
+<label for="f-ton">Тональность</label><select id="f-ton" name="ton" class="lk-sel"><option value="">Любая</option>{% for k, lb in [('pos', 'Позитив'), ('neu', 'Нейтрально'), ('neg', 'Негатив')] %}<option value="{{ k }}"{% if ton == k %} selected{% endif %}>{{ lb }}</option>{% endfor %}</select>
+<button class="btn btn-s" type="submit">Показать</button></form>
+{% if rows %}<div class="lk-tw lk-mt"><table class="lk-tbl"><thead><tr><th scope="col">Дата</th><th scope="col">Издание</th><th scope="col">Публикация</th><th scope="col">Тональность</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.published.strftime('%d.%m.%Y') }}</td><td>{{ r.outlet }}</td>
+<td><a href="{{ r.url }}" rel="noopener nofollow" target="_blank">{{ r.title }}</a>{% if r.in_title %} <span class="lk-st lk-st-confirmed">в заголовке</span>{% endif %}</td>
+<td><span class="lk-st lk-st-{{ {1: 'confirmed', 0: 'new', -1: 'rejected'}[r.tone] }}">{{ {1: 'позитив', 0: 'нейтрально', -1: 'негатив'}[r.tone] }}</span></td></tr>{% endfor %}
+</tbody></table></div>
+<p class="lk-actions lk-mt">{% if page > 0 %}<a class="btn btn-s" href="/kabinet/publikatsii?e={{ ent.e }}&mes={{ mes }}&ton={{ ton }}&p={{ page - 1 }}">Назад</a>{% endif %}{% if more %}<a class="btn btn-s" href="/kabinet/publikatsii?e={{ ent.e }}&mes={{ mes }}&ton={{ ton }}&p={{ page + 1 }}">Дальше</a>{% endif %}</p>
+{% else %}<p class="note lk-mt">По этим условиям публикаций нет.</p>{% endif %}
+<p class="note">Тональность оценивается автоматически по словам в заголовке и в предложениях с упоминанием. Ошиблись? <a href="/utochnit?e={{ ent.e }}">Сообщите нам</a>.</p>
+{% endblock %}

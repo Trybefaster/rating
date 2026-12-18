@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Мой профиль в рейтинге{% endblock %}
+{% block body %}
+<div class="lk-narrow">
+<h1>Это моя страница в рейтинге</h1>
+<p class="sub">Выберите себя в списке. Мы проверим, что запрос от вас, и откроем доступ: вы сможете загрузить свое фото, поправить данные и увидеть все публикации о себе.</p>
+<form class="frm lk-card" method="post" action="/kabinet/chelovek">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="f-e">Имя в рейтинге</label>
+<select id="f-e" name="e" required class="lk-sel"><option value="">Выберите из списка</option>
+{% for p in people|sort(attribute='name') %}<option value="{{ p.e }}">{{ p.name }}{% if p.role %}, {{ p.role }}{% endif %}</option>{% endfor %}
+</select>
+<label for="f-proof">Как подтвердить, что это вы</label><textarea id="f-proof" name="proof" rows="3" placeholder="Например: рабочая почта, ссылка на ваш аккаунт в соцсетях или телефон приемной"></textarea>
+<button class="btn btn-pine" type="submit">Отправить на проверку</button>
+<p class="note">Вас нет в рейтинге? <a href="/dobavit-cheloveka">Добавить человека</a>.</p>
+</form></div>
+{% endblock %}

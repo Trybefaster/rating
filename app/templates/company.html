@@ -5,11 +5,13 @@
 <p class="sub">{{ ent.sector_title }}: {{ ent.rank }} место из {{ ent.n }}, индекс {{ ent.index }} из 100. <a href="{{ ent.url }}">Страница в рейтинге</a></p></header>
 {% if saved == 'media' %}<p class="lk-ok" role="status">Изображение получили: появится на сайте после проверки, обычно в течение рабочего дня.</p>{% endif %}
 {% if saved == 'konkurenty' %}<p class="lk-ok" role="status">Конкуренты сохранены.</p>{% endif %}
-{% if err %}<p class="frm-e" role="alert">{{ {'consent': 'Отметьте, что у компании есть право на публикацию изображения.', 'size': 'Файл пустой или больше 5 МБ. Загрузите PNG, JPG или WebP до 5 МБ.', 'format': 'Не получилось открыть файл как изображение. Загрузите PNG, JPG или WebP.', 'rate': 'Слишком много загрузок за час. Попробуйте позже.', 'many': 'Выберите не больше 5 конкурентов.'}.get(err, 'Не получилось. Попробуйте еще раз.') }}</p>{% endif %}
+{% if saved == 'profil' %}<p class="lk-ok" role="status">Правки получили: появятся на сайте после проверки.</p>{% endif %}
+{% if err %}<p class="frm-e" role="alert">{{ {'consent': 'Отметьте, что у компании есть право на публикацию изображения.', 'size': 'Файл пустой или больше 5 МБ. Загрузите PNG, JPG или WebP до 5 МБ.', 'format': 'Не получилось открыть файл как изображение. Загрузите PNG, JPG или WebP.', 'rate': 'Слишком много загрузок за час. Попробуйте позже.', 'many': 'Выберите не больше 5 конкурентов.', 'site': 'Проверьте адрес сайта: он должен начинаться с https://.', 'ig': 'Проверьте имя аккаунта Instagram: только латинские буквы, цифры, точка и подчеркивание.', 'empty': 'Изменений нет: данные совпадают с тем, что уже на сайте.'}.get(err, 'Не получилось. Попробуйте еще раз.') }}</p>{% endif %}
 {% if link.status != 'confirmed' %}
 <section class="lk-card"><h2>Доступ на проверке</h2><p>Почта {{ user.email }} не на домене компании, поэтому проверяем вручную: обычно в течение рабочего дня. Ответ придет на почту. Ускорить можно, войдя с корпоративной почты.</p></section>
 {% else %}
-<div class="lk-grid">
+<p class="lk-actions"><a class="btn btn-pine" href="/kabinet/publikatsii?e={{ ent.e }}">Все публикации о компании</a><a class="btn" href="/kabinet/sravnenie?e={{ ent.e }}">Сравнение с конкурентами</a></p>
+<div class="lk-grid lk-mt">
 <form class="frm lk-card" method="post" action="/kabinet/media" enctype="multipart/form-data">
 <h2>Логотип компании</h2><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="e" value="{{ ent.e }}"><input type="hidden" name="target" value="{{ ent.e }}">
 {% for m in media if m.entity == ent.e %}<p class="note">{{ 'На сайте' if m.status == 'approved' else 'На проверке' }}: загружен {{ m.created_at.strftime('%d.%m.%Y') }}.</p>{% endfor %}
@@ -31,6 +33,15 @@
 </form>
 {% endif %}
 </div>
+<form class="frm lk-card lk-mt" method="post" action="/kabinet/profil-stranitsy">
+<h2>Данные компании на странице рейтинга</h2><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="e" value="{{ ent.e }}">
+<p class="note">Покажем на странице компании после проверки. Места и индекс от этих данных не зависят.</p>
+<label for="f-site">Сайт</label><input id="f-site" name="site" inputmode="url" value="{{ profile.site or '' }}" placeholder="https://company.kz">
+<label for="f-ig">Instagram</label><input id="f-ig" name="instagram" value="{{ profile.instagram or '' }}" placeholder="имя аккаунта без @">
+<label for="f-about">Коротко о компании, до 600 знаков</label><textarea id="f-about" name="about" rows="4" maxlength="600">{{ profile.about or '' }}</textarea>
+<label for="f-press">Контакт для журналистов</label><input id="f-press" name="press_contact" value="{{ profile.press_contact or '' }}" placeholder="Имя, почта или телефон пресс-службы">
+<button class="btn" type="submit">Отправить на проверку</button>
+</form>
 <form class="frm lk-card lk-mt" method="post" action="/kabinet/konkurenty">
 <h2>5 конкурентов для сравнения</h2><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="e" value="{{ ent.e }}">
 <p class="note">Сравнение с ними будет в отчетах и в полном доступе. Можно выбрать до 5 компаний отрасли.</p>

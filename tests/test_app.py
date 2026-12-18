@@ -18,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+import catalog
 import mail
 from main import app, q
 
@@ -63,8 +64,11 @@ def png_bytes(color=(11, 107, 76)):
 def client():
     with TestClient(app) as c:
         for t in ("audit_log", "rate_events", "exclusions", "crm_outbox", "settings", "ig_requests", "request_codes", "requests", "media", "competitors",
-                  "company_links", "sessions", "login_codes", "users"):
+                  "company_links", "profile_edits", "downloads", "subscriptions", "sessions", "login_codes", "users",
+                  "scores", "rating_runs", "mentions", "articles", "person_roles", "people", "companies", "outlets", "sectors",
+                  "ig_posts", "ig_snapshots", "ig_accounts"):
             q(f"delete from {t}")
+        catalog.reset()  # расчета в базе нет: справочник берется из data/catalog.json
         yield c
 
 
