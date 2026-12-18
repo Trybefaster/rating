@@ -20,6 +20,7 @@ def main():
     ap.add_argument("--catalog", default="")
     ap.add_argument("--out", required=True)
     ap.add_argument("--note", default="")
+    ap.add_argument("--official", default="official_roles.json", help="должности с официальных сайтов компаний: источник и дата проверки")
     a = ap.parse_args()
 
     import count_all as CA
@@ -74,6 +75,13 @@ def main():
                                           owners=c.get("owners", []), team=c.get("team", []))))
     known_c = {c["entity"] for c in companies}
 
+    # должности, проверенные по страницам руководства на сайтах компаний: (человек, компания) -> запись
+    official = {}
+    if a.official and os.path.isfile(a.official):
+        for r in json.load(open(a.official, encoding="utf-8")):
+            official[("p:" + r["id"], r["company"])] = r
+    OFFICIAL_SRC = "страница руководства на сайте компании"
+
     people = []
     KIND = {"first": "first", "owner": "owner", "top": "top", "board": "board"}
     for pid, p in sd["people"].items():
@@ -82,7 +90,12 @@ def main():
         for r in p.get("roles", []):
             ce = "c:" + r["company"]
             if ce in known_c:
-                roles.append(dict(company=ce, role=r["role"], is_first=first_of.get(ce) == e, source=p.get("source")))
+                o = official.get((e, ce))
+                if o:
+                    roles.append(dict(company=ce, role=r["role"], is_first=first_of.get(ce) == e, source=OFFICIAL_SRC,
+                                      source_url=o["url"], checked_at=o["checked"]))
+                else:
+                    roles.append(dict(company=ce, role=r["role"], is_first=first_of.get(ce) == e, source=p.get("source")))
         people.append(dict(entity=e, slug=pid, name=p["name"], kind=KIND.get(p.get("kind"), "top"),
                            patterns=rules.get(e, {}).get("patterns", []), excludes=rules.get(e, {}).get("excludes", []),
                            source=p.get("source"), roles=roles))
@@ -91,6 +104,22 @@ def main():
                            stories=p["stories"], wstories=p["wstories"], outlets=p["outlets"], months=p["months"], tone=p["tone"],
                            top_outlets=p["top_outlets"], ru_excluded=p.get("ru_excluded", 0),
                            extra=dict(heads=p.get("heads", []), pool_text=p.get("pool"), tg=p.get("tg"))))
+    # руководители с официальных сайтов, у которых за период нет публикаций: в базе они есть (с должностью и источником), в рейтинге нет
+    have = {p["entity"]: p for p in people}
+    extra = {}
+    for (e, ce), o in official.items():
+        if ce not in known_c:
+            continue
+        if e in have:   # человек уже в рейтинге с другой компанией: добавляем вторую должность с источником
+            if not any(r["company"] == ce for r in have[e]["roles"]):
+                have[e]["roles"].append(dict(company=ce, role=o["role"], is_first=False, source=OFFICIAL_SRC, source_url=o["url"], checked_at=o["checked"]))
+            continue
+        x = extra.setdefault(e, dict(entity=e, slug=o["id"], name=o["name"], kind=KIND.get(o["kind"], "top"),
+                                     patterns=[dict(rx=rx, ci=False) for rx in o.get("patterns", [])], excludes=[],
+                                     source=OFFICIAL_SRC + ", " + o["checked"], roles=[]))
+        x["roles"].append(dict(company=ce, role=o["role"], is_first=False, source=OFFICIAL_SRC, source_url=o["url"], checked_at=o["checked"]))
+    people.extend(extra.values())
+
     # место человека внутри его группы (первые лица, владельцы, команда)
     for pool in ("first", "owner", "team"):
         grp = sorted([s for s in scores if s["pool"] == pool and s["entity"].startswith("p:")], key=lambda s: (-s["idx"], -s["stories"]))

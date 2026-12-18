@@ -1,0 +1,11 @@
+# Версии те же, на которых сайт собирался в декабре 2026.
+reportlab==5.0.1
+pillow==13.0.0
+openpyxl==3.1.5
+pypdf==6.17.0
+numpy==2.5.3
+scipy==1.18.1
+pyahocorasick==2.3.1
+playwright==1.63.0
+requests
+trafilatura

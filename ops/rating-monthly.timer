@@ -1,0 +1,9 @@
+[Unit]
+Description=Рейтинг публичности: ежемесячное обновление 1 числа, повтор 2-5 числа, если не закончено
+
+[Timer]
+OnCalendar=*-*-01..05 03:00:00 Asia/Almaty
+Persistent=true
+
+[Install]
+WantedBy=timers.target

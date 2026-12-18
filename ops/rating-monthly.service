@@ -1,0 +1,10 @@
+[Unit]
+Description=Рейтинг публичности: ежемесячное обновление (сбор, пересчет, публикация)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/rating/ops/monthly.sh
+TimeoutStartSec=infinity
+Nice=10

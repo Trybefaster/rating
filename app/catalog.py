@@ -125,8 +125,29 @@ def email_domain(email):
     return (email or "").rsplit("@", 1)[-1].strip().lower()
 
 
+DOMAINS_FILE = os.environ.get("DOMAINS_FILE", os.path.join(os.path.dirname(os.path.abspath(LOCAL)), "domains_verified.json"))
+_verified = {"data": None, "mtime": None}
+
+
+def verified_domains():
+    """Домены, проверенные по сайтам компаний (data/domains_verified.json). Только по ним связь подтверждается сама.
+    Домены из справочника собираются автоматически (почта пресс-служб, ссылки в Instagram) и бывают чужими,
+    поэтому без проверки они связь не подтверждают: такие заявки решает администратор."""
+    try:
+        mt = os.path.getmtime(DOMAINS_FILE)
+    except OSError:
+        return {}
+    if _verified["data"] is None or _verified["mtime"] != mt:
+        try:
+            with open(DOMAINS_FILE, encoding="utf-8") as f:
+                _verified.update(data=json.load(f).get("domains", {}), mtime=mt)
+        except (OSError, ValueError):
+            return {}
+    return _verified["data"]
+
+
 def domain_match(email, e):
-    """Почта на домене компании (или ее поддомене)? Для человека смотрим домены его компании."""
+    """Почта на проверенном домене компании (или его поддомене)? Для человека смотрим домены его компании."""
     ent = entity(e)
     if not ent:
         return False
@@ -135,7 +156,7 @@ def domain_match(email, e):
         if not ent:
             return False
     d = email_domain(email)
-    for dom in ent.get("domains", []):
+    for dom in verified_domains().get(ent["e"], []):
         dom = dom.lower().strip()
         if dom and (d == dom or d.endswith("." + dom)):
             return True

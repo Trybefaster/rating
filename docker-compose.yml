@@ -51,6 +51,29 @@ services:
       - caddy_config:/config
     depends_on:
       - app
+  # Ежемесячный пересчет и сборка сайта. Постоянно не работает: его запускают ops/monthly.sh и ops/rebuild.sh (профиль pipeline).
+  # Расчет лежит на сервере в /opt/rating/private и в репозиторий не попадает; пути внутри контейнера те же, что в рабочей среде расчета.
+  pipeline:
+    profiles: ["pipeline"]
+    build:
+      context: .
+      dockerfile: pipeline/Dockerfile
+    environment:
+      LK_URL: https://lk.rating.panpro.agency
+      LK_INTERNAL: http://app:8000
+      RP_PUBLISH: ${RP_PUBLISH:-git}
+      RP_PROCS: ${RP_PROCS:-2}
+      GIT_SSH_COMMAND: ssh -i /root/.ssh/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=/root/.ssh/known_hosts -o StrictHostKeyChecking=yes
+    volumes:
+      - ./private/rp:/home/claude/rp
+      - ./private/fonts:/home/claude/audit/fonts
+      - ./private/lk-data:/home/claude/lk/data
+      - ./private/rating:/home/claude/rating
+      - "./private/data:/mnt/user-data/uploads/Downloads/Рейтинг публичности/data"
+      - ./private/out:/mnt/user-data/outputs
+      - ./private/ssh:/root/.ssh:ro
+      - ./state:/state
+    shm_size: 1gb
 volumes:
   pgdata: {}
   media: {}

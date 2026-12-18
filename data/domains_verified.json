@@ -1,0 +1,442 @@
+{
+ "checked": "2026-12-18",
+ "about": "Домены, по которым кабинет сам подтверждает связь почты с компанией. Проверка 18.12.2026: главная страница домена называет компанию (заголовок), на домене прочитана страница руководства компании (страница) или сайт закрыт от проверки, а домен дословно совпадает с названием (название). Всё, чего здесь нет, подтверждает Фёдор вручную.",
+ "domains": {
+  "c:banki/halyk": [
+   "halykbank.kz"
+  ],
+  "c:banki/kaspi": [
+   "kaspi.kz"
+  ],
+  "c:banki/otbasy": [
+   "hcsbk.kz"
+  ],
+  "c:banki/bcc": [
+   "bcc.kz"
+  ],
+  "c:banki/freedombank": [
+   "freedombank.kz"
+  ],
+  "c:banki/rbk": [
+   "bankrbk.kz"
+  ],
+  "c:banki/forte": [
+   "fortebank.com"
+  ],
+  "c:banki/alatau": [
+   "alataucitybank.kz"
+  ],
+  "c:banki/eurasian": [
+   "eubank.kz"
+  ],
+  "c:banki/nurbank": [
+   "nurbank.kz"
+  ],
+  "c:banki/homecredit": [
+   "homecredit.kz"
+  ],
+  "c:banki/bereke": [
+   "berekebank.kz"
+  ],
+  "c:banki/kmf": [
+   "kmf.kz"
+  ],
+  "c:banki/altyn": [
+   "altynbank.kz"
+  ],
+  "c:banki/zaman": [
+   "zamanbank.kz"
+  ],
+  "c:banki/citi": [
+   "citi.com"
+  ],
+  "c:banki/shinhan": [
+   "shinhan.kz"
+  ],
+  "c:banki/boc": [
+   "bankofchina.com"
+  ],
+  "c:banki/bnk": [
+   "bnkcommercialbank.kz"
+  ],
+  "c:banki/kzi": [
+   "kzibank.kz"
+  ],
+  "c:banki/vtb": [
+   "vtb-bank.kz"
+  ],
+  "c:banki/icbc": [
+   "icbc.com.cn"
+  ],
+  "c:telekom/yandex": [
+   "yandex-team.com"
+  ],
+  "c:telekom/kazakhtelecom": [
+   "telecom.kz"
+  ],
+  "c:telekom/beeline": [
+   "beeline.kz"
+  ],
+  "c:telekom/indrive": [
+   "indrive.com"
+  ],
+  "c:telekom/wildberries": [
+   "wildberries.ru"
+  ],
+  "c:telekom/kcell": [
+   "kcell.kz"
+  ],
+  "c:telekom/kolesa": [
+   "kolesa.kz"
+  ],
+  "c:telekom/tele2": [
+   "tele2.kz"
+  ],
+  "c:telekom/twogis": [
+   "2gis.ru"
+  ],
+  "c:telekom/ozon": [
+   "ozon.ru"
+  ],
+  "c:telekom/olx": [
+   "olx.kz"
+  ],
+  "c:telekom/transtelecom": [
+   "ttc.kz"
+  ],
+  "c:telekom/hh": [
+   "hh.kz"
+  ],
+  "c:telekom/wolt": [
+   "wolt.com"
+  ],
+  "c:eda/shinline": [
+   "shin-line.com"
+  ],
+  "c:eda/rakhat": [
+   "rakhat.kz"
+  ],
+  "c:eda/bayansulu": [
+   "bayansulu.kz"
+  ],
+  "c:eda/kublei": [
+   "kublei.kz"
+  ],
+  "c:eda/efes": [
+   "anadoluefes.com"
+  ],
+  "c:eda/kfc": [
+   "kfc.kz"
+  ],
+  "c:eda/alel": [
+   "alelagro.kz"
+  ],
+  "c:eda/kazfood": [
+   "kfp.kz"
+  ],
+  "c:eda/foodmaster": [
+   "foodmaster.kz"
+  ],
+  "c:eda/kondiz": [
+   "kondiz.kz"
+  ],
+  "c:farma/skpharm": [
+   "sk-pharmacy.kz"
+  ],
+  "c:farma/khimfarm": [
+   "santo.kz"
+  ],
+  "c:farma/nobel": [
+   "nobel.kz"
+  ],
+  "c:farma/ecomed": [
+   "ecomed.kz"
+  ],
+  "c:farma/stada": [
+   "stada.kz"
+  ],
+  "c:farma/europharma": [
+   "europharma.kz"
+  ],
+  "c:farma/olymp": [
+   "kdlolymp.kz"
+  ],
+  "c:farma/kelun": [
+   "kelun-kazpharm.kz"
+  ],
+  "c:farma/invitro": [
+   "invitro.kz",
+   "invitro.ru"
+  ],
+  "c:farma/invivo": [
+   "invivo.kz"
+  ],
+  "c:farma/bayer": [
+   "bayer.com"
+  ],
+  "c:farma/sandoz": [
+   "sandoz.com"
+  ],
+  "c:farma/teva": [
+   "tevapharm.com"
+  ],
+  "c:developery/bigroup": [
+   "bi.group"
+  ],
+  "c:developery/qazaqstroy": [
+   "qazaqstroy.kz"
+  ],
+  "c:developery/sensata": [
+   "sensata.kz"
+  ],
+  "c:developery/bazis": [
+   "bazis.kz"
+  ],
+  "c:developery/kusto": [
+   "kusto-diamond.kz",
+   "kustohome.kz"
+  ],
+  "c:developery/vdstroy": [
+   "vdst.kz"
+  ],
+  "c:developery/nest": [
+   "neststroy.kz"
+  ],
+  "c:developery/exclusive-q": [
+   "exin.kz"
+  ],
+  "c:developery/otau": [
+   "otaugroup.kz"
+  ],
+  "c:developery/k7": [
+   "k7group.kz"
+  ],
+  "c:riteyl/mega": [
+   "mega.kz"
+  ],
+  "c:riteyl/magnum": [
+   "magnum.kz"
+  ],
+  "c:riteyl/dostyk": [
+   "dostykplaza-promo.kz"
+  ],
+  "c:riteyl/technodom": [
+   "technodom.kz"
+  ],
+  "c:riteyl/meloman": [
+   "marwin.kz",
+   "meloman.kz"
+  ],
+  "c:riteyl/sulpak": [
+   "sulpak.kz"
+  ],
+  "c:riteyl/fixprice": [
+   "fix-price.com",
+   "fix-price.kz"
+  ],
+  "c:riteyl/small": [
+   "small.kz"
+  ],
+  "c:riteyl/toimart": [
+   "toimart.kz"
+  ],
+  "c:riteyl/mechta": [
+   "mechta.kz"
+  ],
+  "c:riteyl/galmart": [
+   "galmart.kz"
+  ],
+  "c:riteyl/anvar": [
+   "anvar.kz"
+  ],
+  "c:avto/astanamotors": [
+   "astana-motors.kz"
+  ],
+  "c:avto/allur": [
+   "allur.kz"
+  ],
+  "c:avto/qaztehna": [
+   "qaztehna.kz"
+  ],
+  "c:avto/orbisauto": [
+   "orbis-auto.kz"
+  ],
+  "c:avto/toyota": [
+   "toyota-motor.kz",
+   "toyotakz.com"
+  ],
+  "c:aviatsiya/airastana": [
+   "airastana.com"
+  ],
+  "c:aviatsiya/flyarystan": [
+   "flyarystan.com"
+  ],
+  "c:aviatsiya/scat": [
+   "scat.kz"
+  ],
+  "c:aviatsiya/qazaqair": [
+   "vietjetqazaqstan.kz"
+  ]
+ },
+ "how": {
+  "c:banki/halyk halykbank.kz": "заголовок",
+  "c:banki/kaspi kaspi.kz": "заголовок",
+  "c:banki/otbasy hcsbk.kz": "заголовок",
+  "c:banki/bcc bcc.kz": "заголовок",
+  "c:banki/freedombank freedombank.kz": "заголовок",
+  "c:banki/rbk bankrbk.kz": "страница",
+  "c:banki/forte fortebank.com": "название",
+  "c:banki/alatau alataucitybank.kz": "заголовок",
+  "c:banki/eurasian eubank.kz": "заголовок",
+  "c:banki/nurbank nurbank.kz": "заголовок",
+  "c:banki/homecredit homecredit.kz": "название",
+  "c:banki/bereke berekebank.kz": "заголовок",
+  "c:banki/kmf kmf.kz": "заголовок",
+  "c:banki/altyn altynbank.kz": "заголовок",
+  "c:banki/zaman zamanbank.kz": "страница",
+  "c:banki/citi citi.com": "заголовок",
+  "c:banki/shinhan shinhan.kz": "заголовок",
+  "c:banki/boc bankofchina.com": "заголовок",
+  "c:banki/bnk bnkcommercialbank.kz": "заголовок",
+  "c:banki/kzi kzibank.kz": "название",
+  "c:banki/vtb vtb-bank.kz": "заголовок",
+  "c:banki/icbc icbc.com.cn": "заголовок",
+  "c:telekom/yandex yandex-team.com": "название",
+  "c:telekom/kazakhtelecom telecom.kz": "страница",
+  "c:telekom/beeline beeline.kz": "заголовок",
+  "c:telekom/indrive indrive.com": "заголовок",
+  "c:telekom/wildberries wildberries.ru": "название",
+  "c:telekom/kcell kcell.kz": "название",
+  "c:telekom/kolesa kolesa.kz": "заголовок",
+  "c:telekom/tele2 tele2.kz": "название",
+  "c:telekom/twogis 2gis.ru": "название",
+  "c:telekom/ozon ozon.ru": "название",
+  "c:telekom/olx olx.kz": "название",
+  "c:telekom/transtelecom ttc.kz": "страница",
+  "c:telekom/hh hh.kz": "заголовок",
+  "c:telekom/wolt wolt.com": "заголовок",
+  "c:eda/shinline shin-line.com": "заголовок",
+  "c:eda/rakhat rakhat.kz": "название",
+  "c:eda/bayansulu bayansulu.kz": "заголовок",
+  "c:eda/kublei kublei.kz": "заголовок",
+  "c:eda/efes anadoluefes.com": "заголовок",
+  "c:eda/kfc kfc.kz": "заголовок",
+  "c:eda/alel alelagro.kz": "заголовок",
+  "c:eda/kazfood kfp.kz": "заголовок",
+  "c:eda/foodmaster foodmaster.kz": "заголовок",
+  "c:eda/kondiz kondiz.kz": "заголовок",
+  "c:farma/skpharm sk-pharmacy.kz": "заголовок",
+  "c:farma/khimfarm santo.kz": "заголовок",
+  "c:farma/nobel nobel.kz": "заголовок",
+  "c:farma/ecomed ecomed.kz": "заголовок",
+  "c:farma/stada stada.kz": "заголовок",
+  "c:farma/europharma europharma.kz": "название",
+  "c:farma/olymp kdlolymp.kz": "название",
+  "c:farma/kelun kelun-kazpharm.kz": "заголовок",
+  "c:farma/invitro invitro.kz": "заголовок",
+  "c:farma/invitro invitro.ru": "заголовок",
+  "c:farma/invivo invivo.kz": "название",
+  "c:farma/bayer bayer.com": "название",
+  "c:farma/sandoz sandoz.com": "заголовок",
+  "c:farma/teva tevapharm.com": "заголовок",
+  "c:developery/bigroup bi.group": "название",
+  "c:developery/qazaqstroy qazaqstroy.kz": "заголовок",
+  "c:developery/sensata sensata.kz": "заголовок",
+  "c:developery/bazis bazis.kz": "заголовок",
+  "c:developery/kusto kusto-diamond.kz": "заголовок",
+  "c:developery/kusto kustohome.kz": "название",
+  "c:developery/vdstroy vdst.kz": "заголовок",
+  "c:developery/nest neststroy.kz": "название",
+  "c:developery/exclusive-q exin.kz": "заголовок",
+  "c:developery/otau otaugroup.kz": "заголовок",
+  "c:developery/k7 k7group.kz": "название",
+  "c:riteyl/mega mega.kz": "заголовок",
+  "c:riteyl/magnum magnum.kz": "заголовок",
+  "c:riteyl/dostyk dostykplaza-promo.kz": "заголовок",
+  "c:riteyl/technodom technodom.kz": "заголовок",
+  "c:riteyl/meloman marwin.kz": "заголовок",
+  "c:riteyl/meloman meloman.kz": "заголовок",
+  "c:riteyl/sulpak sulpak.kz": "заголовок",
+  "c:riteyl/fixprice fix-price.com": "название",
+  "c:riteyl/fixprice fix-price.kz": "название",
+  "c:riteyl/small small.kz": "название",
+  "c:riteyl/toimart toimart.kz": "заголовок",
+  "c:riteyl/mechta mechta.kz": "название",
+  "c:riteyl/galmart galmart.kz": "заголовок",
+  "c:riteyl/anvar anvar.kz": "заголовок",
+  "c:avto/astanamotors astana-motors.kz": "заголовок",
+  "c:avto/allur allur.kz": "название",
+  "c:avto/qaztehna qaztehna.kz": "заголовок",
+  "c:avto/orbisauto orbis-auto.kz": "страница",
+  "c:avto/toyota toyota-motor.kz": "заголовок",
+  "c:avto/toyota toyotakz.com": "заголовок",
+  "c:aviatsiya/airastana airastana.com": "название",
+  "c:aviatsiya/flyarystan flyarystan.com": "название",
+  "c:aviatsiya/scat scat.kz": "название",
+  "c:aviatsiya/qazaqair vietjetqazaqstan.kz": "заголовок"
+ },
+ "manual": {
+  "c:banki/bereke": {
+   "jmi.kz": "сервис коротких ссылок из профиля Instagram, не сайт банка"
+  },
+  "c:telekom/aitu": {
+   "btsdigital.kz": "сайт BTS Digital: связь с Aitu по странице не проверена",
+   "i2.app": "посторонний сайт"
+  },
+  "c:telekom/olx": {
+   "beeline.kz": "домен другой компании (Beeline)"
+  },
+  "c:telekom/halykmarket": {
+   "halykbank.kz": "общий домен группы Halyk: почта не подтверждает работу именно в Halyk Market"
+  },
+  "c:telekom/chocofamily": {
+   "choco.kz": "домен не открывается"
+  },
+  "c:eda/cola": {
+   "cci.com.kz": "сайт не ответил при проверке"
+  },
+  "c:eda/rg": {
+   "brands.kz": "сертификат сайта не прошёл проверку",
+   "vpluse.kz": "сайт не открывается, связь с компанией не подтверждена"
+  },
+  "c:eda/nestle": {
+   "nestle.ru": "сайт «Нестле» в России, казахстанский домен не найден"
+  },
+  "c:eda/efc": {
+   "efc.kz": "в заголовке сайта нет названия компании, при повторной проверке сайт не ответил"
+  },
+  "c:eda/foodmaster": {
+   "lactalis.com": "домен материнской группы Lactalis с другим названием"
+  },
+  "c:eda/bayserke": {
+   "bayserkeagro.kz": "домен не открывается"
+  },
+  "c:farma/stada": {
+   "infores.kz": "посторонний сайт"
+  },
+  "c:farma/europharma": {
+   "aqnietgroup.com": "связь с компанией по странице не подтверждена"
+  },
+  "c:developery/nest": {
+   "gcity.kz": "сайт жилого комплекса, не компании"
+  },
+  "c:developery/orbis": {
+   "orbis-cons.kz": "сертификат сайта не прошёл проверку, связь не подтверждена"
+  },
+  "c:riteyl/mega": {
+   "megacenter.kz": "домен не открывается"
+  },
+  "c:avto/kiaq": {
+   "allur.kz": "общий домен группы Allur"
+  },
+  "c:avto/hyundaitrans": {
+   "hyundai.kz": "сайт марки Hyundai в Казахстане, не завода"
+  },
+  "c:avto/chery": {
+   "astana-motors.kz": "общий домен группы Astana Motors"
+  },
+  "c:aviatsiya/almatyairport": {
+   "alaport.com": "на главной странице название не найдено при проверке"
+  }
+ }
+}

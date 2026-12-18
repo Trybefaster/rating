@@ -123,6 +123,22 @@ def test_manual_check_for_other_domain():
         assert c.get("/admin", follow_redirects=False).status_code == 303
 
 
+def test_unverified_domain_goes_to_manual_check():
+    """Домен из справочника, не прошедший проверку (чужой или общий для группы), связь сам не подтверждает."""
+    assert catalog.domain_match("pr@halykbank.kz", "c:banki/halyk")
+    assert catalog.domain_match("pr@press.halykbank.kz", "c:banki/halyk")
+    assert not catalog.domain_match("pr@beeline.kz", "c:telekom/olx")        # домен другой компании
+    assert not catalog.domain_match("pr@jmi.kz", "c:banki/bereke")           # сервис коротких ссылок
+    assert not catalog.domain_match("pr@halykbank.kz", "c:telekom/halykmarket")  # общий домен группы
+    assert not catalog.domain_match("pr@nothalykbank.kz", "c:banki/halyk")
+    with TestClient(app) as c:
+        assert login(c, "pr@beeline.kz").status_code == 303
+        r = c.get("/kabinet/kompaniya")
+        r = c.post("/kabinet/kompaniya", data={"e": "c:telekom/olx", "csrf": csrf_of(r.text)}, follow_redirects=True)
+        assert "Доступ на проверке" in r.text
+        assert q("select status, method from company_links where entity='c:telekom/olx'", one=True) == {"status": "pending", "method": "manual"}
+
+
 def test_public_removal_request():
     with TestClient(app) as c:
         r = c.get("/udalenie?e=p:timur-turlov")

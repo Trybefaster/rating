@@ -1,0 +1,9 @@
+[Unit]
+Description=Рейтинг публичности: пересборка сайта после одобренных удалений
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/rating/ops/rebuild.sh
+TimeoutStartSec=3h
+Nice=10
