@@ -117,7 +117,7 @@ publish() {
 bundle() {
   cd "$RP/work" || return 1
   rm -rf "$BUNDLE.new"
-  python3 "$HERE/export_bundle.py" --site-data site_data_v2.json --hits hits_all.json --catalog "$CATALOG" --official official_roles.json --out "$BUNDLE.new" --note "автоматически за $M" >> "$LOG" 2>&1 || return 1
+  python3 "$HERE/export_bundle.py" --site-data site_data_v2.json --hits hits_all.json --catalog "$CATALOG" --official official_roles.json --ig-dir "$RP/ig" --out "$BUNDLE.new" --note "автоматически за $M" >> "$LOG" 2>&1 || return 1
   rm -rf "$BUNDLE.old"
   if [ -d "$BUNDLE" ]; then mv "$BUNDLE" "$BUNDLE.old" || return 1; fi
   mv "$BUNDLE.new" "$BUNDLE" || return 1

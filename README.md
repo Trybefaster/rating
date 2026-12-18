@@ -75,7 +75,8 @@ curl -fsSL https://raw.githubusercontent.com/Trybefaster/rating/server/ops/boots
 7. Проверка без публикации: `RP_PUBLISH=none docker compose --profile pipeline run --rm -e RP_SKIP='collect corpus count telegram' pipeline`.
 
 Instagram на сервер не переносится: сбор идет в браузере под аккаунтом владельца (раз в неделю, задача Claude). Готовые файлы
-кладутся в `private/rp/ig`, после чего запускается `ops/rebuild.sh force`.
+кладутся в `private/rp/ig`, после чего запускается `ops/rebuild.sh force`. В набор для базы Instagram попадает файлом `ig.json`
+(`export_bundle.py --ig-dir`): аккаунты людей и брендов, снимок показателей на дату сбора, посты за год с подписями.
 
 ## Подтверждение связи с компанией по почте
 Кабинет сам подтверждает связь, только если почта на домене из `data/domains_verified.json`: это домены, проверенные по сайтам

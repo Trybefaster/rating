@@ -13,6 +13,66 @@ import sys
 sys.path.insert(0, ".")
 
 
+IG_METRICS = ("following", "posts_total", "own_year", "collab_year", "posts_90d", "ppw", "ppm_own", "active_months", "med_likes", "med_comments", "med_inter",
+              "er", "reach", "reels_year", "med_reel_views", "trend", "last_post", "private", "partial", "followers_prev", "rank_sector", "n_sector", "hidden")
+
+
+def export_ig(ig_dir, out_dir, known_c, known_p):
+    """Instagram -> ig.json: аккаунты людей и брендов, снимок показателей на дату сбора, посты за год с подписями.
+    Источник - файлы еженедельного сбора (ig_site3.json, ig_brands.json, posts_db.json). Личные сообщения и закрытые данные сюда не попадают."""
+    import datetime
+
+    def load(*names):
+        for n in names:
+            f = os.path.join(ig_dir, n)
+            if os.path.isfile(f):
+                return json.load(open(f, encoding="utf-8"))
+        return None
+
+    people, brands, pdb = load("ig_site3.json", "ig_site.json"), load("ig_brands.json"), load("posts_db.json")
+    if not people and not brands:
+        return None
+    accounts, snaps, handles = [], [], set()
+
+    def add(h, entity, kind, r, taken, ranked):
+        h = (h or "").strip().lstrip("@").lower()
+        if not h or h in handles:
+            return
+        handles.add(h)
+        accounts.append(dict(handle=h, entity=entity, kind=kind, name=r.get("name"), verified=r.get("verified"), note=r.get("status") or r.get("note")))
+        snaps.append(dict(handle=h, taken=taken, followers=r.get("followers"), posts_year=r.get("posts_year"),
+                          idx=r.get("score") if ranked else None, rank=r.get("rank") if ranked else None,
+                          metrics={k: r[k] for k in IG_METRICS if r.get(k) is not None}))
+
+    if people:
+        taken = people["meta"]["as_of"]
+        for grp, ranked in ((people.get("people", {}), True), (people.get("other", {}), False)):
+            for code, r in grp.items():
+                e = "p:" + code
+                add(r.get("handle") or r.get("h"), e if e in known_p else None, "person", r, taken, ranked)
+    if brands:
+        taken = brands["meta"]["as_of"]
+        for grp, ranked in ((brands.get("brands", {}), True), (brands.get("other", {}), False)):
+            for cid, r in grp.items():
+                e = f"c:{r.get('sector')}/{r.get('cid') or cid}"
+                add(r.get("h"), e if e in known_c else None, "brand", r, taken, ranked)
+    posts = []
+    for sc, v in ((pdb or {}).get("posts") or {}).items():
+        h = (v.get("h") or "").lower()
+        if h not in handles:
+            continue
+        ts = v.get("pt") or v.get("ts")
+        when = datetime.datetime.fromtimestamp(ts / 1000, datetime.timezone.utc).isoformat() if ts else None
+        ov = [x.replace(",", "").replace("\u202f", "").strip() for x in str(v.get("ov") or "").split("\n")]
+        comments = int(ov[1]) if len(ov) > 1 and ov[1].isdigit() else None
+        likes = v.get("likes") if isinstance(v.get("likes"), int) else None
+        posts.append(dict(handle=h, code=v.get("sc") or sc, taken_at=when, kind="reel" if v.get("type") == "reel" else "post", likes=likes, comments=comments,
+                          views=None, coauthored=bool(v.get("co")), caption=(v.get("cap") or "")[:6000],
+                          extra={k: v[k] for k in ("pinned", "own", "likesHidden", "owner") if v.get(k) is not None}))
+    json.dump(dict(accounts=accounts, snapshots=snaps, posts=posts), open(os.path.join(out_dir, "ig.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    return dict(accounts=len(accounts), snapshots=len(snaps), posts=len(posts), linked=sum(1 for a in accounts if a["entity"]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--site-data", required=True)
@@ -21,6 +81,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--note", default="")
     ap.add_argument("--official", default="official_roles.json", help="должности с официальных сайтов компаний: источник и дата проверки")
+    ap.add_argument("--ig-dir", default="", help="папка еженедельного сбора Instagram (ig_site3.json, ig_brands.json, posts_db.json)")
     a = ap.parse_args()
 
     import count_all as CA
@@ -144,8 +205,9 @@ def main():
     json.dump(dict(period_start=ps, period_end=pe, months=months, articles_total=meta["articles"], outlets_total=meta["outlets"],
                    note=a.note or f"расчет от {meta.get('updated', '')}", scores=scores),
               open(os.path.join(a.out, "run.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    ig = export_ig(a.ig_dir, a.out, known_c, {p["entity"] for p in people}) if a.ig_dir else None
     print(json.dumps(dict(sectors=len(sectors), companies=len(companies), people=len(people), outlets=len(outlets),
-                          articles=n, scores=len(scores), period=[ps, pe]), ensure_ascii=False))
+                          articles=n, scores=len(scores), period=[ps, pe], instagram=ig), ensure_ascii=False))
 
 
 if __name__ == "__main__":
