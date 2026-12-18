@@ -73,6 +73,9 @@ curl -fsSL https://raw.githubusercontent.com/Trybefaster/rating/server/ops/boots
 6. `ops/rebuild.sh` (таймер `rating-rebuild.timer`, каждую ночь в 04:40): если в кабинете одобрены новые удаления из рейтинга,
    пересобирает и публикует сайт без сбора и пересчета. `ops/rebuild.sh force` пересобирает всегда (после новых данных Instagram).
 7. Проверка без публикации: `RP_PUBLISH=none docker compose --profile pipeline run --rm -e RP_SKIP='collect corpus count telegram' pipeline`.
+   Шаги с `data` по `bundle` проверены этой командой на копии расчета 18.12.2026. Шаг `collect` повторяет порядок прежнего сбора на Mac
+   («Обновить рейтинг за месяц.command»), но на сервере еще не запускался: первый запуск сделать под присмотром на одном издании,
+   например `-e RP_ONLY=forbes.kz -e RP_LIMIT=5 -e RP_FETCH_SECONDS=120 -e RP_POLL_SECONDS=10`, в отдельной папке данных.
 
 Instagram на сервер не переносится: сбор идет в браузере под аккаунтом владельца (раз в неделю, задача Claude). Готовые файлы
 кладутся в `private/rp/ig`, после чего запускается `ops/rebuild.sh force`. В набор для базы Instagram попадает файлом `ig.json`
