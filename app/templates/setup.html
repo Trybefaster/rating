@@ -12,8 +12,8 @@
 <form class="frm lk-card" method="post" action="/pervaya-nastroyka/{{ token }}" autocomplete="off">
 <label for="f-key">Ключ Resend (начинается с re_)</label>
 <input id="f-key" name="key" type="password" required autocomplete="off" spellcheck="false" autocapitalize="off">
-<label for="f-from">Отправитель, если нужен другой</label>
-<input id="f-from" name="sender" placeholder="Рейтинг публичности <no-reply@panpro.agency>">
+<label for="f-from">Отправитель, если нужен другой (обычно поле остается пустым)</label>
+<input id="f-from" name="sender" placeholder="{{ sender_default }}">
 <button class="btn btn-pine" type="submit">Сохранить и отправить проверочное письмо</button>
 <p class="note">Проверочное письмо уйдет на {{ notify }}. Если Resend вернет ошибку, ключ не сохранится, а причина появится здесь.</p>
 </form>

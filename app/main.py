@@ -335,7 +335,7 @@ def setup_open(token):
 def setup_form(req: Request, token: str):
     if not setup_open(token):
         return render(req, "error.html", {"title": "Страница не найдена", "text": "Первая настройка уже выполнена или ссылка неверна."}, 404)
-    return render(req, "setup.html", {"token": token, "mail_on": mail.configured(), "notify": NOTIFY})
+    return render(req, "setup.html", {"token": token, "mail_on": mail.configured(), "notify": NOTIFY, "sender_default": mail.FROM})
 
 
 @app.post("/pervaya-nastroyka/{token}", response_class=HTMLResponse)
@@ -344,7 +344,7 @@ def setup_save(req: Request, token: str, key: str = Form(""), sender: str = Form
         return render(req, "error.html", {"title": "Страница не найдена", "text": "Первая настройка уже выполнена или ссылка неверна."}, 404)
     key = (key or "").strip()
     sender = clean(sender, 120)
-    ctx = {"token": token, "mail_on": mail.configured(), "notify": NOTIFY}
+    ctx = {"token": token, "mail_on": mail.configured(), "notify": NOTIFY, "sender_default": mail.FROM}
     if not re.fullmatch(r"re_[A-Za-z0-9_-]{16,120}", key):
         return render(req, "setup.html", {**ctx, "err": "Ключ Resend начинается с re_ и не содержит пробелов. Скопируйте его целиком."}, 400)
     ok, why = mail.send(NOTIFY, "Рейтинг публичности: почта кабинета подключена",
