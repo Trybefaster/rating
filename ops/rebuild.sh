@@ -5,7 +5,8 @@
 set -uo pipefail
 cd /opt/rating
 exec 8>/var/lock/rating-monthly.lock
-flock -n 8 || exit 0
+# до 15 минут ждем, если в эту минуту обновляется приложение (ops/update.sh держит тот же замок); дольше занят только другой расчет
+flock -w 900 8 || exit 0
 LOG=/var/log/rating-monthly.log
 [ -d private/rp/work ] || exit 0
 FORCE=0; [ "${1:-}" = "force" ] && FORCE=1

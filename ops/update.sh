@@ -29,6 +29,18 @@ fi
 git fetch -q origin server
 L=$(git rev-parse HEAD); R=$(git rev-parse origin/server)
 [ "$L" = "$R" ] && exit 0
+# Пока идет сбор, пересчет или пересборка сайта (замок rating-monthly), приложение не пересобираем:
+# перезапуск контейнеров посреди расчета может его остановить. Обновление пройдет следующим запуском таймера.
+# Замок держим до конца обновления: расчет, который стартует в эту минуту, подождет (ops/monthly.sh, ops/rebuild.sh).
+exec 7>/var/lock/rating-monthly.lock
+if ! flock -n 7; then
+  if [ "$(cat /run/rating-update.deferred 2>/dev/null)" != "$R" ]; then
+    echo "$(date -Is) обновление ${L:0:7} -> ${R:0:7} отложено: идет расчет" >> "$LOG"
+    echo "$R" > /run/rating-update.deferred
+  fi
+  exit 0
+fi
+rm -f /run/rating-update.deferred
 CADDY_CHANGED=$(git diff --name-only "$L" "$R" -- caddy docker-compose.yml | head -1)
 git reset -q --hard origin/server
 chmod +x ops/*.sh

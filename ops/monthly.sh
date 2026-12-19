@@ -5,7 +5,8 @@
 set -uo pipefail
 cd /opt/rating
 exec 8>/var/lock/rating-monthly.lock
-flock -n 8 || exit 0
+# до 15 минут ждем, если в эту минуту обновляется приложение (ops/update.sh держит тот же замок); дольше занят только другой расчет
+flock -w 900 8 || exit 0
 LOG=/var/log/rating-monthly.log
 M="${RP_MONTH:-$(date -d "$(date +%Y-%m-01) -1 day" +%Y-%m)}"
 STATE="private/rp/monthly/$M"
