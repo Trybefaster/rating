@@ -286,3 +286,35 @@ def test_crm_push_with_mock(monkeypatch):
         assert q("select count(*) n from crm_outbox where status='sent'", one=True)["n"] == sent
         notes = [b for m, p, b in calls if p.endswith("/notes")]
         assert notes and notes[0][0]["params"]["text"]
+
+
+def test_mail_reply_to(monkeypatch):
+    """Письмо уходит с адресом для ответа; если Resend отклоняет запрос с этим полем, уходит без него."""
+    sent = []
+
+    class R:
+        def __init__(self, code):
+            self.status_code, self.text = code, "validation_error" if code >= 300 else "{}"
+
+    def ok_post(url, **kw):
+        sent.append(kw["json"])
+        return R(200)
+
+    monkeypatch.setattr(mail.httpx, "post", ok_post)
+    assert mail.send("user@example.kz", "Тема", "Текст", key="re_test_key_0123456789", detail=True) == (True, "")
+    assert sent[0]["reply_to"] == mail.REPLY_TO and sent[0]["to"] == ["user@example.kz"] and sent[0]["from"] == mail.FROM
+
+    sent.clear()
+
+    def picky_post(url, **kw):
+        sent.append(dict(kw["json"]))
+        return R(422 if "reply_to" in kw["json"] else 200)
+
+    monkeypatch.setattr(mail.httpx, "post", picky_post)
+    assert mail.send("user@example.kz", "Тема", "Текст", key="re_test_key_0123456789") is True
+    assert len(sent) == 2 and "reply_to" in sent[0] and "reply_to" not in sent[1]
+
+    sent.clear()
+    monkeypatch.setattr(mail.httpx, "post", lambda url, **kw: (sent.append(1), R(403))[1])
+    ok, why = mail.send("user@example.kz", "Тема", "Текст", key="re_test_key_0123456789", detail=True)
+    assert ok is False and "403" in why and len(sent) == 1, "отказ по ключу или домену не повторяем"
