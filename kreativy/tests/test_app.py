@@ -81,6 +81,7 @@ def test_upload_and_import(srv, anon, cl):
     put(anon, "base/Агентство Три/4_1.jpg", img3 + b"x")
     put(anon, "base/Агентство Раз/5_0.jpg", img1)  # тот же файл и та же подпись: дубль
     put(anon, "th/7.jpg", b"\xff\xd8THUMB7")
+    put(anon, "th/8.jpg", b"\xff\xd8THUMB8")
     rows = [
         {"id": "1", "adv": "Агентство Раз", "fmt": "картинка", "cat": "выездные туры", "text": "Вьетнам от 350 000 ₸", "cta": "Написать в WhatsApp",
          "dom": "wa.me", "start": "2026-11-01", "days": 51, "uses": 3, "label": "сильное", "files": ["Агентство Раз/1_0.jpg"], "th": "/x/th/1.jpg"},
@@ -91,7 +92,8 @@ def test_upload_and_import(srv, anon, cl):
          "files": ["Агентство Три/4_0.jpg", "Агентство Три/4_1.jpg"]},
         {"id": "5", "adv": "Агентство Раз", "fmt": "картинка", "cat": "выездные туры", "text": "Вьетнам от 350 000 ₸", "files": ["Агентство Раз/5_0.jpg"]},
         {"id": "6", "adv": "Агентство Шесть", "fmt": "видео", "cat": "выездные туры", "text": "Файл не скачался", "files": ["Агентство Шесть/6_0.mp4"]},
-        {"id": "7", "adv": "Агентство Семь", "fmt": "видео", "cat": "визы и билеты", "text": "Только превью", "files": ["Агентство Семь/7_0.mp4"], "th": "th/7.jpg"},
+        {"id": "7", "adv": "Агентство Семь", "fmt": "картинка", "cat": "визы и билеты", "text": "Только превью", "files": ["Агентство Семь/7_0.jpg"], "th": "th/7.jpg"},
+        {"id": "8", "adv": "Агентство Семь", "fmt": "видео", "cat": "визы и билеты", "text": "Ролик без файла, есть только кадр", "files": ["Агентство Семь/8_0.mp4"], "th": "th/8.jpg"},
     ]
     assert anon.post("/api/admin/import", headers=ADM).status_code == 400  # rows.json ещё нет
     put(anon, "rows.json", json.dumps(rows, ensure_ascii=False).encode())
@@ -103,10 +105,10 @@ def test_upload_and_import(srv, anon, cl):
         time.sleep(0.05)
     last = st["import"]["last"]
     assert last["ok"], last
-    assert (last["rows"], last["shown"], last["duplicates"], last["no_files"], last["preview_only"], last["new"]) == (7, 5, 1, 1, 1, 7)
+    assert (last["rows"], last["shown"], last["duplicates"], last["no_files"], last["preview_only"], last["new"]) == (8, 5, 1, 2, 1, 8)
     have = anon.get("/api/admin/have", headers=ADM).json()
     assert have["base/Агентство Раз/1_0.jpg"] == len(img1) and "rows.json" in have
-    assert st["creatives"] == {"rows": 7, "shown": 5, "duplicates": 1, "no_files": 1}
+    assert st["creatives"] == {"rows": 8, "shown": 5, "duplicates": 1, "no_files": 2}
     # повторная загрузка ничего не ломает и порядок показа не меняет
     with srv.db() as con:
         before = [tuple(r) for r in con.execute("SELECT id, ord FROM creatives ORDER BY id")]
@@ -137,7 +139,7 @@ def test_media_ranges(anon, cl):
 def test_flow(srv, cl):
     st = cl.get("/api/state", params={"rater": "Фёдор"}).json()
     assert st["total"] == 5 and st["me"] is None and st["raters"] == []
-    assert {f["name"]: f["count"] for f in st["fmts"]} == {"картинка": 2, "видео": 2, "карусель": 1}
+    assert {f["name"]: f["count"] for f in st["fmts"]} == {"картинка": 3, "видео": 1, "карусель": 1}
     assert cl.get("/api/queue", params={"rater": "Фёдор"}).status_code == 404  # оценщик ещё не создан
     me = cl.post("/api/rater", json={"name": "  Фёдор  "}).json()
     assert me == {"name": "Фёдор", "round": 1, "done": 0, "done_all_rounds": 0}
@@ -151,10 +153,10 @@ def test_flow(srv, cl):
     by = {c["id"]: c for c in q["cards"]}
     assert by["3"]["media"][0]["t"] == "video" and by["3"]["media"][0]["poster"] == "m/th/3.jpg"
     assert len(by["4"]["media"]) == 2 and by["7"]["media"][0]["src"] == "m/th/7.jpg" and by["7"]["media"][0]["preview"] is True
-    assert by["7"]["fmt"] == "видео" and by["1"]["media"][0]["preview"] is False
+    assert by["7"]["fmt"] == "картинка" and by["1"]["media"][0]["preview"] is False
     assert by["1"]["lib"].endswith("?id=1") and by["1"]["cta"] == "Написать в WhatsApp"
     assert [c["id"] for c in cl.get("/api/queue", params={"rater": "Фёдор", "skip": ",".join(ids[:2])}).json()["cards"]] == ids[2:]
-    assert sorted(c["id"] for c in cl.get("/api/queue", params={"rater": "Фёдор", "fmt": "видео"}).json()["cards"]) == ["3", "7"]
+    assert [c["id"] for c in cl.get("/api/queue", params={"rater": "Фёдор", "fmt": "видео"}).json()["cards"]] == ["3"]  # ролик без файла не показывается
     qc = cl.get("/api/queue", params={"rater": "Фёдор", "cat": "умра и хадж"}).json()
     assert [c["id"] for c in qc["cards"]] == ["2"] and qc["total"] == 1
 
@@ -206,3 +208,16 @@ def test_flow(srv, cl):
     assert len(cl.get("/api/export.json", params={"all": 1}).json()["answers"]) == 8
     csv_text = cl.get("/api/export.csv").content.decode("utf-8")
     assert csv_text.startswith("\ufeffanswer_id;") and csv_text.count("\r\n") == 7 and "не нравится" in csv_text
+
+
+def test_admin_delete_rater(srv, anon, cl):
+    cl.post("/api/rater", json={"name": "Проверка"})
+    q = cl.get("/api/queue", params={"rater": "Проверка"}).json()
+    cl.post("/api/answer", json={"rater": "Проверка", "creative_id": q["cards"][0]["id"], "verdict": "like", "cid": "probe-1"})
+    assert cl.delete("/api/admin/rater", params={"name": "Проверка"}).status_code == 403
+    r = anon.delete("/api/admin/rater", params={"name": "Проверка"}, headers=ADM).json()
+    assert r == {"ok": True, "name": "Проверка", "answers_deleted": 1}
+    assert "Проверка" not in [x["name"] for x in cl.get("/api/state").json()["raters"]]
+    assert all(a["rater"] != "Проверка" for a in cl.get("/api/export.json", params={"all": 1}).json()["answers"])
+    assert anon.delete("/api/admin/rater", params={"name": "Проверка"}, headers=ADM).status_code == 404
+    assert anon.head("/health").status_code == 200 and anon.head("/robots.txt").status_code == 200

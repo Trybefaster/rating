@@ -346,12 +346,12 @@ def favicon(request: Request):
     return file_response(request, STATIC / "icon.svg", cache="public, max-age=86400")
 
 
-@app.get("/robots.txt")
+@app.api_route("/robots.txt", methods=["GET", "HEAD"])
 def robots():
     return PlainTextResponse("User-agent: *\nDisallow: /\n")
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     with db() as con:
         n = con.execute("SELECT COUNT(*) FROM creatives WHERE active=1 AND dup_of IS NULL").fetchone()[0]
@@ -735,6 +735,18 @@ def admin_status(request: Request):
             "answers": {"rows": a[0], "live": a[1] or 0}, "raters": raters, "import": _import}
 
 
+@app.delete("/api/admin/rater")
+def admin_delete_rater(request: Request, name: str):
+    """Удаляет оценщика вместе с его ответами. Только для пробных записей: созданных при проверке или по ошибке."""
+    need_admin(request)
+    with db() as con:
+        with tx(con):
+            r = get_rater(con, name)
+            n = con.execute("DELETE FROM answers WHERE rater_id=?", (r["id"],)).rowcount
+            con.execute("DELETE FROM raters WHERE id=?", (r["id"],))
+    return {"ok": True, "name": r["name"], "answers_deleted": n}
+
+
 def _quick_hash(p: Path) -> str:
     h = hashlib.sha1()
     size = p.stat().st_size
@@ -801,14 +813,16 @@ def run_import() -> dict:
             kind = _kind(f)
             if kind and (MEDIA / "base" / f).is_file():
                 media.append({"t": kind, "src": "base/" + f, "poster": poster if kind == "video" else None})
-        preview_only = False
-        if not media and poster:
-            media = [{"t": "image", "src": poster, "poster": None, "preview": True}]  # файл не скачался: показываем кадр-превью
-            preview_only = True
         fmt = _text(r.get("fmt"))
         if fmt not in FORMATS:
             kinds = {m["t"] for m in media}
             fmt = "видео" if "video" in kinds else "карусель" if len(media) > 1 else "картинка"
+        preview_only = False
+        if fmt == "видео" and not any(m["t"] == "video" for m in media):
+            media = []  # ролик ещё не загружен или не скачался: по одному кадру ролик не оценивают, карточку не показываем
+        elif not media and poster:
+            media = [{"t": "image", "src": poster, "poster": None, "preview": True}]  # картинка не скачалась: показываем уменьшенную копию
+            preview_only = True
         items.append({
             "id": cid, "adv": _text(r.get("adv")), "fmt": fmt, "cat": _text(r.get("cat")), "text": _text(r.get("text")),
             "cta": _text(r.get("cta")), "land": _text(r.get("land")), "dom": _text(r.get("dom")), "start": _text(r.get("start")),

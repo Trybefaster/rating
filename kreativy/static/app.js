@@ -214,7 +214,7 @@
         img.addEventListener('error', broken);
         img.src = m.src;
         holder.append(img);
-        if (m.preview) { const pv = el('div', 'pill pv', 'Только кадр: файл не скачался'); pv.dataset.pv = '1'; media.append(pv); }
+        if (m.preview) { const pv = el('div', 'pill pv', 'Уменьшенная копия: файл не скачался'); pv.dataset.pv = '1'; media.append(pv); }
       }
       if (dots) {
         [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
