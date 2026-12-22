@@ -109,7 +109,7 @@ publish() {
   cp -a "$RP/pages3/." . || return 1
   git add -A || return 1
   if git diff --cached --quiet; then say "страницы не изменились, публиковать нечего"; return 0; fi
-  git -c user.name="Рейтинг публичности" -c user.email="no-reply@panpro.agency" commit -q -m "Обновление данных за $M (автоматически, $UPDATED)" || return 1
+  git -c user.name="Рейтинг публичности" -c user.email="no-reply@panpro.agency" commit -q -m "${COMMIT_MSG:-Обновление данных за $M} (автоматически, $(date +%d.%m.%Y))" || return 1
   git push -q origin HEAD:main || return 1
   say "опубликовано: $(git log -1 --format='%h %s')"
 }
@@ -128,6 +128,10 @@ bundle() {
 if [ "${1:-}" = "rebuild" ]; then
   # Пересборка без сбора и пересчета: применяет одобренные удаления и свежие данные Instagram к уже посчитанному месяцу.
   M="$(python3 -c "import json; print(json.load(open('$RP/work/site_data_v2.json', encoding='utf-8'))['meta']['months'][-1])")"
+  # 22.12.2026: дата обновления данных СМИ остается от последнего пересчета. Иначе каждое воскресное обновление Instagram
+  # меняло бы «Обновлено ...» на сайте и добавляло в журнал изменений запись «Обновление данных», хотя публикации СМИ не менялись.
+  UPDATED="$(python3 -c "import json; print(json.load(open('$RP/work/site_data_v2.json', encoding='utf-8'))['meta']['updated'])")"
+  COMMIT_MSG="Пересборка сайта по данным за $M"
   STATE="$RP/monthly/rebuild-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$STATE"; LOG="$STATE/monthly.log"
   say "пересборка сайта по данным за $M (публикация: $PUBLISH)"
   cp "$RP/gen/exclusions.json" "$STATE/exclusions_before.json" 2>/dev/null || echo '{"entities": []}' > "$STATE/exclusions_before.json"
