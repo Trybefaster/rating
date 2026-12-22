@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#DADDE1">
+<meta name="format-detection" content="telephone=no">
+<title>Креативы: оценка</title>
+<link rel="icon" href="static/icon.svg?v=__V__" type="image/svg+xml">
+<link rel="stylesheet" href="static/style.css?v=__V__">
+</head>
+<body>
+<div class="app" id="app" data-view="load">
+  <header class="bar">
+    <button class="ibtn" id="undo" type="button" aria-label="Вернуть предыдущую карточку" title="Вернуть предыдущую карточку" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg>
+    </button>
+    <div class="prog" aria-live="polite">
+      <div class="progText"><b id="progDone">0</b> из <span id="progTotal">0</span><span id="progNote"></span></div>
+      <div class="progLine"><i id="progFill"></i></div>
+    </div>
+    <button class="ibtn" id="menuBtn" type="button" aria-label="Меню" title="Меню">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="deck" id="deck"></div>
+    <section class="note" id="note" hidden></section>
+    <section class="results" id="results" hidden></section>
+  </main>
+
+  <footer class="ctl" id="ctl">
+    <div class="offline" id="offline" hidden></div>
+    <div class="scoreRow">
+      <div class="score" id="score" role="group" aria-label="Балл от 1 до 5, по желанию">
+        <button type="button" data-s="1" aria-pressed="false">1</button>
+        <button type="button" data-s="2" aria-pressed="false">2</button>
+        <button type="button" data-s="3" aria-pressed="false">3</button>
+        <button type="button" data-s="4" aria-pressed="false">4</button>
+        <button type="button" data-s="5" aria-pressed="false">5</button>
+      </div>
+      <button class="comBtn" id="comBtn" type="button" aria-expanded="false" aria-controls="comment">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5z"/></svg><span>Комментарий</span>
+      </button>
+    </div>
+    <textarea id="comment" rows="1" maxlength="4000" placeholder="Комментарий, по желанию" aria-label="Комментарий" hidden></textarea>
+    <div class="acts">
+      <button class="act nope" id="nope" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span>Не нравится</span>
+      </button>
+      <button class="act like" id="like" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.3A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.5 2.6c0 5.7-7.5 10.3-7.5 10.3z"/></svg><span>Нравится</span>
+      </button>
+    </div>
+    <div class="under">
+      <button class="link" id="skip" type="button">Пропустить</button>
+      <span class="keys">Клавиши: ← не нравится, → нравится, 1-5 балл, Backspace вернуть</span>
+    </div>
+  </footer>
+</div>
+
+<dialog class="sheet" id="menu" aria-label="Меню">
+  <form method="dialog" class="sheetHead">
+    <strong id="menuWho"></strong>
+    <button class="ibtn" value="close" aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </form>
+  <div class="sheetBody">
+    <div class="group">
+      <div class="groupName">Что показывать</div>
+      <div class="chips" id="fmtChips"></div>
+      <div class="chips" id="catChips"></div>
+    </div>
+    <div class="group list">
+      <button type="button" id="mResults">Итоги: что уже оценено</button>
+      <a id="mExport" href="api/export.csv" download>Выгрузить ответы в таблицу (CSV)</a>
+      <button type="button" id="mWho">Сменить оценщика</button>
+      <button type="button" id="mRestart" class="warn">Начать сначала</button>
+    </div>
+    <p class="fine" id="menuFine"></p>
+  </div>
+</dialog>
+
+<dialog class="sheet small" id="who" aria-label="Кто оценивает">
+  <div class="sheetBody">
+    <h2>Кто оценивает?</h2>
+    <p class="fine">Ответы сохраняются под этим именем. У каждого свой счёт карточек.</p>
+    <div class="chips" id="whoChips"></div>
+    <form id="whoForm" class="whoForm">
+      <input id="whoName" type="text" maxlength="40" placeholder="Имя" autocomplete="off" aria-label="Имя">
+      <button class="act like" type="submit"><span>Начать</span></button>
+    </form>
+  </div>
+</dialog>
+
+<dialog class="sheet small" id="confirm" aria-label="Подтверждение">
+  <div class="sheetBody">
+    <h2 id="confirmTitle"></h2>
+    <p class="fine" id="confirmText"></p>
+    <div class="acts">
+      <button class="act ghost" id="confirmNo" type="button"><span>Отмена</span></button>
+      <button class="act nope solid" id="confirmYes" type="button"><span></span></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="zoom" id="zoom" aria-label="Креатив крупно">
+  <img id="zoomImg" alt="">
+  <button class="ibtn light" id="zoomClose" type="button" aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</dialog>
+
+<script src="static/app.js?v=__V__" defer></script>
+</body>
+</html>

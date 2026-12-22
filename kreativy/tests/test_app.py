@@ -1,0 +1,208 @@
+"""Проверки сервиса оценки креативов. Запуск: cd kreativy && python -m pytest -q tests"""
+import hashlib
+import importlib
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+ACCESS, ADMIN = "klyuch-dostupa-dlya-proverki", "klyuch-admina-dlya-proverki"
+ADM = {"X-Admin-Key": ADMIN}
+
+
+def sha(s):
+    return hashlib.sha256(s.encode()).hexdigest()
+
+
+@pytest.fixture(scope="module")
+def srv(tmp_path_factory):
+    data = tmp_path_factory.mktemp("data")
+    os.environ.update(KR_DATA=str(data), KR_ACCESS_SHA256=sha(ACCESS), KR_ADMIN_SHA256=sha(ADMIN), APP_VERSION="test")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    mod = importlib.import_module("app")
+    return mod
+
+
+@pytest.fixture(scope="module")
+def anon(srv):
+    return TestClient(srv.app, follow_redirects=False)
+
+
+@pytest.fixture(scope="module")
+def cl(srv):
+    c = TestClient(srv.app, follow_redirects=False)
+    r = c.get("/", params={"k": ACCESS, "u": "Фёдор"})
+    assert r.status_code == 303 and r.headers["location"].startswith("./?u=")
+    assert "kr_access" in r.cookies or c.cookies.get("kr_access")
+    return c
+
+
+def put(cl, path, data):
+    r = cl.put("/api/admin/put/" + path, content=data, headers=ADM)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_access(anon, cl):
+    assert anon.get("/").status_code == 403
+    assert anon.get("/", params={"k": "ne-tot"}).status_code == 403
+    assert anon.get("/api/state").status_code == 401
+    assert anon.get("/api/queue", params={"rater": "x"}).status_code == 401
+    assert anon.get("/m/base/a.jpg").status_code == 401
+    assert anon.get("/api/export.json").status_code == 401
+    assert anon.get("/health").json()["ok"] is True
+    assert "Disallow: /" in anon.get("/robots.txt").text
+    r = cl.get("/")
+    assert r.status_code == 200 and "Креативы" in r.text
+    assert r.headers["x-robots-tag"].startswith("noindex")
+    assert anon.get("/static/style.css").status_code == 200
+
+
+def test_admin_guard(anon, cl):
+    assert anon.put("/api/admin/put/base/x.jpg", content=b"1").status_code == 403
+    assert cl.put("/api/admin/put/base/x.jpg", content=b"1").status_code == 403  # ключ доступа не даёт права загрузки
+    assert anon.put("/api/admin/put/base/x.jpg", content=b"1", headers={"X-Admin-Key": "ne-tot"}).status_code == 403
+    assert anon.get("/api/admin/have").status_code == 403
+    for bad in ("%2e%2e/x.jpg", "base/%2e%2e/%2e%2e/x.jpg", ".skrytyy", "a/.b/c"):
+        assert anon.put("/api/admin/put/" + bad, content=b"1", headers=ADM).status_code in (400, 404), bad
+
+
+def test_upload_and_import(srv, anon, cl):
+    img1, img2, img3 = b"\xff\xd8JPEG-ODIN" * 50, b"\xff\xd8JPEG-DVA" * 60, b"\xff\xd8JPEG-TRI" * 70
+    put(anon, "base/Агентство Раз/1_0.jpg", img1)
+    put(anon, "base/Агентство Два/2_0.jpg", img2)
+    put(anon, "base/Агентство Два/3_0.mp4", bytes(range(256)) * 400)
+    put(anon, "th/3.jpg", b"\xff\xd8THUMB3")
+    put(anon, "base/Агентство Три/4_0.jpg", img3)
+    put(anon, "base/Агентство Три/4_1.jpg", img3 + b"x")
+    put(anon, "base/Агентство Раз/5_0.jpg", img1)  # тот же файл и та же подпись: дубль
+    put(anon, "th/7.jpg", b"\xff\xd8THUMB7")
+    rows = [
+        {"id": "1", "adv": "Агентство Раз", "fmt": "картинка", "cat": "выездные туры", "text": "Вьетнам от 350 000 ₸", "cta": "Написать в WhatsApp",
+         "dom": "wa.me", "start": "2026-11-01", "days": 51, "uses": 3, "label": "сильное", "files": ["Агентство Раз/1_0.jpg"], "th": "/x/th/1.jpg"},
+        {"id": "2", "adv": "Агентство Два", "fmt": "картинка", "cat": "умра и хадж", "text": "Умра в январе", "files": ["Агентство Два/2_0.jpg"]},
+        {"id": "3", "adv": "Агентство Два", "fmt": "видео", "cat": "выездные туры", "text": "Ролик про Египет", "dur": 24.5,
+         "files": ["Агентство Два/3_0.mp4"], "th": "/home/claude/cr/th/3.jpg"},
+        {"id": "4", "adv": "Агентство Три", "fmt": "карусель", "cat": "выездные туры", "text": "Карусель отелей",
+         "files": ["Агентство Три/4_0.jpg", "Агентство Три/4_1.jpg"]},
+        {"id": "5", "adv": "Агентство Раз", "fmt": "картинка", "cat": "выездные туры", "text": "Вьетнам от 350 000 ₸", "files": ["Агентство Раз/5_0.jpg"]},
+        {"id": "6", "adv": "Агентство Шесть", "fmt": "видео", "cat": "выездные туры", "text": "Файл не скачался", "files": ["Агентство Шесть/6_0.mp4"]},
+        {"id": "7", "adv": "Агентство Семь", "fmt": "видео", "cat": "визы и билеты", "text": "Только превью", "files": ["Агентство Семь/7_0.mp4"], "th": "th/7.jpg"},
+    ]
+    assert anon.post("/api/admin/import", headers=ADM).status_code == 400  # rows.json ещё нет
+    put(anon, "rows.json", json.dumps(rows, ensure_ascii=False).encode())
+    assert anon.post("/api/admin/import", headers=ADM).json()["running"] is True
+    for _ in range(100):
+        st = anon.get("/api/admin/status", headers=ADM).json()
+        if not st["import"]["running"]:
+            break
+        time.sleep(0.05)
+    last = st["import"]["last"]
+    assert last["ok"], last
+    assert (last["rows"], last["shown"], last["duplicates"], last["no_files"], last["preview_only"], last["new"]) == (7, 5, 1, 1, 1, 7)
+    have = anon.get("/api/admin/have", headers=ADM).json()
+    assert have["base/Агентство Раз/1_0.jpg"] == len(img1) and "rows.json" in have
+    assert st["creatives"] == {"rows": 7, "shown": 5, "duplicates": 1, "no_files": 1}
+    # повторная загрузка ничего не ломает и порядок показа не меняет
+    with srv.db() as con:
+        before = [tuple(r) for r in con.execute("SELECT id, ord FROM creatives ORDER BY id")]
+    assert srv.run_import()["new"] == 0
+    with srv.db() as con:
+        assert before == [tuple(r) for r in con.execute("SELECT id, ord FROM creatives ORDER BY id")]
+
+
+def test_media_ranges(anon, cl):
+    url = "/m/base/%D0%90%D0%B3%D0%B5%D0%BD%D1%82%D1%81%D1%82%D0%B2%D0%BE%20%D0%94%D0%B2%D0%B0/3_0.mp4"
+    full = cl.get(url)
+    assert full.status_code == 200 and len(full.content) == 256 * 400 and full.headers["accept-ranges"] == "bytes"
+    assert full.headers["content-type"] == "video/mp4"
+    part = cl.get(url, headers={"Range": "bytes=0-9"})
+    assert part.status_code == 206 and part.content == bytes(range(10)) and part.headers["content-range"] == f"bytes 0-9/{256 * 400}"
+    tail = cl.get(url, headers={"Range": "bytes=-5"})
+    assert tail.status_code == 206 and tail.content == bytes(range(251, 256))
+    mid = cl.get(url, headers={"Range": "bytes=1000-"})
+    assert mid.status_code == 206 and len(mid.content) == 256 * 400 - 1000
+    assert cl.get(url, headers={"Range": "bytes=999999999-"}).status_code == 416
+    assert cl.get(url, headers={"If-None-Match": full.headers["etag"]}).status_code == 304
+    assert cl.head(url).headers["content-length"] == str(256 * 400)
+    assert anon.get(url).status_code == 401
+    assert cl.get("/m/base/net.jpg").status_code == 404
+    assert cl.get("/m/kreativy.db").status_code == 404 and cl.get("/m/%2e%2e/secret").status_code in (400, 404)
+
+
+def test_flow(srv, cl):
+    st = cl.get("/api/state", params={"rater": "Фёдор"}).json()
+    assert st["total"] == 5 and st["me"] is None and st["raters"] == []
+    assert {f["name"]: f["count"] for f in st["fmts"]} == {"картинка": 2, "видео": 2, "карусель": 1}
+    assert cl.get("/api/queue", params={"rater": "Фёдор"}).status_code == 404  # оценщик ещё не создан
+    me = cl.post("/api/rater", json={"name": "  Фёдор  "}).json()
+    assert me == {"name": "Фёдор", "round": 1, "done": 0, "done_all_rounds": 0}
+    assert cl.post("/api/rater", json={"name": "федор"}).json()["name"] == "Фёдор"  # тот же человек без ё и с маленькой буквы
+    assert cl.post("/api/rater", json={"name": ""}).status_code == 400
+
+    q = cl.get("/api/queue", params={"rater": "Фёдор"}).json()
+    ids = [c["id"] for c in q["cards"]]
+    assert sorted(ids) == ["1", "2", "3", "4", "7"] and (q["total"], q["done"]) == (5, 0)
+    assert ids == [c["id"] for c in cl.get("/api/queue", params={"rater": "Фёдор"}).json()["cards"]]  # порядок постоянный
+    by = {c["id"]: c for c in q["cards"]}
+    assert by["3"]["media"][0]["t"] == "video" and by["3"]["media"][0]["poster"] == "m/th/3.jpg"
+    assert len(by["4"]["media"]) == 2 and by["7"]["media"][0]["src"] == "m/th/7.jpg" and by["7"]["media"][0]["preview"] is True
+    assert by["7"]["fmt"] == "видео" and by["1"]["media"][0]["preview"] is False
+    assert by["1"]["lib"].endswith("?id=1") and by["1"]["cta"] == "Написать в WhatsApp"
+    assert [c["id"] for c in cl.get("/api/queue", params={"rater": "Фёдор", "skip": ",".join(ids[:2])}).json()["cards"]] == ids[2:]
+    assert sorted(c["id"] for c in cl.get("/api/queue", params={"rater": "Фёдор", "fmt": "видео"}).json()["cards"]) == ["3", "7"]
+    qc = cl.get("/api/queue", params={"rater": "Фёдор", "cat": "умра и хадж"}).json()
+    assert [c["id"] for c in qc["cards"]] == ["2"] and qc["total"] == 1
+
+    a = {"rater": "Фёдор", "creative_id": ids[0], "verdict": "like", "score": 4, "comment": " Цена в кадре ", "view_ms": 5300, "cid": "c-1"}
+    r1 = cl.post("/api/answer", json=a).json()
+    assert r1["ok"] and cl.post("/api/answer", json=a).json() == {"ok": True, "id": r1["id"], "repeat": True}
+    q = cl.get("/api/queue", params={"rater": "Фёдор"}).json()
+    assert [c["id"] for c in q["cards"]] == ids[1:] and q["done"] == 1  # оценённое второй раз не показывается
+    for bad in ({"verdict": "super"}, {"verdict": "like", "score": 6}, {"verdict": "like", "score": "abc"}, {"verdict": "like", "creative_id": "net"}):
+        assert cl.post("/api/answer", json={"rater": "Фёдор", "creative_id": ids[1], **bad}).status_code in (400, 404)
+
+    u = cl.post("/api/undo", json={"rater": "Фёдор"}).json()
+    assert u["card"]["id"] == ids[0] and u["answer"] == {"verdict": "like", "score": 4, "comment": "Цена в кадре"}
+    assert cl.get("/api/queue", params={"rater": "Фёдор"}).json()["done"] == 0
+    assert cl.post("/api/undo", json={"rater": "Фёдор"}).status_code == 404
+
+    verdicts = ["dislike", "like", "skip", "like", "dislike"]
+    for i, (cid, v) in enumerate(zip(ids, verdicts)):
+        assert cl.post("/api/answer", json={"rater": "Фёдор", "creative_id": cid, "verdict": v, "score": [None, 5, None, 3, 1][i],
+                                            "comment": "слабо" if i == 0 else "", "cid": f"r1-{i}"}).status_code == 200
+    q = cl.get("/api/queue", params={"rater": "Фёдор"}).json()
+    assert q["cards"] == [] and (q["total"], q["done"]) == (5, 5)
+    # повторный ответ на ту же карточку заменяет прежний, прежний остаётся в базе
+    cl.post("/api/answer", json={"rater": "Фёдор", "creative_id": ids[0], "verdict": "like", "cid": "r1-change"})
+    res = cl.get("/api/results", params={"rater": "Фёдор"}).json()
+    assert res["summary"]["like"] == 3 and res["summary"]["dislike"] == 1 and res["summary"]["skip"] == 1
+    assert res["summary"]["avg_score"] == 3.0 and res["summary"]["scored"] == 3 and len(res["items"]) == 5
+    assert res["items"][0]["card"]["id"] == ids[0] and res["items"][0]["verdict"] == "like"
+    assert len(cl.get("/api/results", params={"rater": "Фёдор", "verdict": "dislike"}).json()["items"]) == 1
+
+    # второй оценщик видит все карточки, ответы первого на него не влияют
+    cl.post("/api/rater", json={"name": "Наташа"})
+    assert len(cl.get("/api/queue", params={"rater": "Наташа"}).json()["cards"]) == 5
+
+    me = cl.post("/api/restart", json={"rater": "Фёдор"}).json()
+    assert me["round"] == 2 and me["done"] == 0 and me["done_all_rounds"] == 5
+    q = cl.get("/api/queue", params={"rater": "Фёдор"}).json()
+    assert [c["id"] for c in q["cards"]] == ids and q["done"] == 0 and q["round"] == 2
+    cl.post("/api/answer", json={"rater": "Фёдор", "creative_id": ids[0], "verdict": "dislike", "cid": "r2-0"})
+    assert len(cl.get("/api/results", params={"rater": "Фёдор"}).json()["items"]) == 1
+    assert len(cl.get("/api/results", params={"rater": "Фёдор", "rounds": "all"}).json()["items"]) == 6
+
+    with srv.db() as con:
+        states = [r[0] for r in con.execute("SELECT state FROM answers ORDER BY id")]
+    assert states.count(0) == 6 and states.count(1) == 1 and states.count(2) == 1  # ничего не удалено
+
+    ex = cl.get("/api/export.json").json()
+    assert len(ex["answers"]) == 6 and ex["answers"][0]["creative"]["text"] and ex["raters"][0]["name"] == "Фёдор"
+    assert len(cl.get("/api/export.json", params={"all": 1}).json()["answers"]) == 8
+    csv_text = cl.get("/api/export.csv").content.decode("utf-8")
+    assert csv_text.startswith("\ufeffanswer_id;") and csv_text.count("\r\n") == 7 and "не нравится" in csv_text

@@ -51,6 +51,20 @@ services:
       - caddy_config:/config
     depends_on:
       - app
+  # Оценка креативов: внутренний сервис на отдельном адресе kreativy.panpro.agency (папка kreativy, описание в kreativy/README.md).
+  # База SQLite и файлы креативов лежат в томе kreativy_data. Здесь только отпечатки ключей (SHA-256): самих ключей в репозитории нет.
+  kreativy:
+    build:
+      context: ./kreativy
+    restart: unless-stopped
+    environment:
+      KR_ACCESS_SHA256: "29e5713bf9e930409d9aa8df0642e9ef352e606793f214d901925e71dc35a675"
+      KR_ADMIN_SHA256: "c97067e6a5e022c511f682f55dd0c28c910d013870fd262652c6335ce8c8665f"
+      APP_VERSION: ${APP_VERSION:-dev}
+      TZ: Asia/Almaty
+    mem_limit: 512m
+    volumes:
+      - kreativy_data:/data
   # Ежемесячный пересчет и сборка сайта. Постоянно не работает: его запускают ops/monthly.sh и ops/rebuild.sh (профиль pipeline).
   # Расчет лежит на сервере в /opt/rating/private и в репозиторий не попадает; пути внутри контейнера те же, что в рабочей среде расчета.
   pipeline:
@@ -79,3 +93,4 @@ volumes:
   media: {}
   caddy_data: {}
   caddy_config: {}
+  kreativy_data: {}

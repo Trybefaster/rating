@@ -98,3 +98,9 @@ Instagram на сервер не переносится: сбор идет в б
 pip install -r app/requirements.txt pytest
 DATABASE_URL=postgresql://... pytest -q tests
 ```
+
+## Оценка креативов (отдельный внутренний сервис)
+На этом же сервере работает служба `kreativy`: https://kreativy.panpro.agency, карточки с рекламными креативами и оценкой
+«нравится / не нравится». К рейтингу она не относится: своя папка `kreativy`, своя база SQLite в томе `kreativy_data`, свой адрес
+в `caddy/Caddyfile`. Описание и порядок работы: `kreativy/README.md`. При правках `docker-compose.yml`, `caddy/Caddyfile` и
+`ops/backup.sh` её блоки нужно сохранять.
