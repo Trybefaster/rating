@@ -47,6 +47,7 @@ VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 FORMATS = ("картинка", "видео", "карусель")
 VERDICTS = ("like", "dislike", "skip")
+OFF_CAT = "не туризм"  # посторонние объявления (спа, магазины, розыгрыши): в общую ленту не попадают, открываются отдельной темой
 
 mimetypes.add_type("video/mp4", ".mp4")
 mimetypes.add_type("image/webp", ".webp")
@@ -382,7 +383,7 @@ def robots():
 @app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     with db() as con:
-        n = con.execute("SELECT COUNT(*) FROM creatives WHERE active=1 AND dup_of IS NULL").fetchone()[0]
+        n = con.execute("SELECT COUNT(*) FROM creatives WHERE active=1 AND dup_of IS NULL AND cat<>?", (OFF_CAT,)).fetchone()[0]
         a = con.execute("SELECT COUNT(*) FROM answers WHERE state=0").fetchone()[0]
     return {"ok": True, "version": VERSION, "creatives": n, "answers": a, "time": now_utc()}
 
@@ -452,9 +453,8 @@ def filter_sql(fmt: str, cat: str):
             raise HTTPException(400, "Неизвестный формат")
         where.append("c.fmt=?")
         args.append(fmt)
-    if cat:
-        where.append("c.cat=?")
-        args.append(cat[:80])
+    where.append("c.cat=?" if cat else "c.cat<>?")
+    args.append(cat[:80] or OFF_CAT)
     return " AND ".join(where), args
 
 
@@ -462,11 +462,12 @@ def filter_sql(fmt: str, cat: str):
 def api_state(request: Request, rater: str = ""):
     need_access(request)
     with db() as con:
-        total = con.execute("SELECT COUNT(*) FROM creatives c WHERE c.active=1 AND c.dup_of IS NULL").fetchone()[0]
+        shown = "FROM creatives c WHERE c.active=1 AND c.dup_of IS NULL"
+        total = con.execute(f"SELECT COUNT(*) {shown} AND cat<>?", (OFF_CAT,)).fetchone()[0]
         fmts = [{"name": r[0], "count": r[1]} for r in con.execute(
-            "SELECT fmt, COUNT(*) FROM creatives c WHERE c.active=1 AND c.dup_of IS NULL AND fmt<>'' GROUP BY fmt ORDER BY COUNT(*) DESC")]
+            f"SELECT fmt, COUNT(*) {shown} AND cat<>? AND fmt<>'' GROUP BY fmt ORDER BY COUNT(*) DESC", (OFF_CAT,))]
         cats = [{"name": r[0], "count": r[1]} for r in con.execute(
-            "SELECT cat, COUNT(*) FROM creatives c WHERE c.active=1 AND c.dup_of IS NULL AND cat<>'' GROUP BY cat ORDER BY COUNT(*) DESC")]
+            f"SELECT cat, COUNT(*) {shown} AND cat<>'' GROUP BY cat ORDER BY cat=?, COUNT(*) DESC", (OFF_CAT,))]
         raters = [rater_info(con, r) for r in con.execute("SELECT * FROM raters ORDER BY id")]
         me = None
         if rater.strip():
@@ -768,12 +769,13 @@ def admin_status(request: Request):
             n_files += 1
             n_bytes += (Path(root) / name).stat().st_size
     with db() as con:
-        c = con.execute("SELECT COUNT(*), SUM(active=1 AND dup_of IS NULL), SUM(dup_of IS NOT NULL), SUM(active=0) FROM creatives").fetchone()
+        c = con.execute("SELECT COUNT(*), SUM(active=1 AND dup_of IS NULL AND cat<>?), SUM(dup_of IS NOT NULL), SUM(active=0), "
+                        "SUM(active=1 AND dup_of IS NULL AND cat=?) FROM creatives", (OFF_CAT, OFF_CAT)).fetchone()
         a = con.execute("SELECT COUNT(*), SUM(state=0) FROM answers").fetchone()
         raters = [rater_info(con, r) for r in con.execute("SELECT * FROM raters ORDER BY id")]
     return {"version": VERSION, "disk_free_gb": round(du.free / 1e9, 2), "disk_total_gb": round(du.total / 1e9, 2),
             "media_files": n_files, "media_gb": round(n_bytes / 1e9, 3),
-            "creatives": {"rows": c[0], "shown": c[1] or 0, "duplicates": c[2] or 0, "no_files": c[3] or 0},
+            "creatives": {"rows": c[0], "shown": c[1] or 0, "off_topic": c[4] or 0, "duplicates": c[2] or 0, "no_files": c[3] or 0},
             "answers": {"rows": a[0], "live": a[1] or 0}, "raters": raters, "import": _import}
 
 
@@ -917,8 +919,12 @@ def run_import() -> dict:
     rows = json.loads(src.read_text(encoding="utf-8"))
     if isinstance(rows, dict):
         rows = rows.get("rows") or rows.get("ads") or list(rows.values())
+    # поправки к темам: {"adv": {рекламодатель: тема}, "id": {номер объявления: тема}}
+    fix_file = MEDIA / "cat_fix.json"
+    fix = json.loads(fix_file.read_text(encoding="utf-8")) if fix_file.is_file() else {}
+    fix_adv, fix_id = fix.get("adv") or {}, fix.get("id") or {}
     have_th = {p.name: p for p in (MEDIA / "th").glob("*")} if (MEDIA / "th").is_dir() else {}
-    stats = {"rows": len(rows), "shown": 0, "no_files": 0, "duplicates": 0, "preview_only": 0, "new": 0}
+    stats = {"rows": len(rows), "shown": 0, "off_topic": 0, "no_files": 0, "duplicates": 0, "preview_only": 0, "new": 0}
     items = []
     for r in rows:
         if not isinstance(r, dict):
@@ -950,7 +956,7 @@ def run_import() -> dict:
         adv = _text(r.get("adv"))
         ad = adtext.parse(_text(r.get("text")), _text(r.get("cta")), adv)
         items.append({
-            "id": cid, "adv": adv, "fmt": fmt, "cat": _text(r.get("cat")), "text": ad["text"], "head": ad["head"], "descr": ad["descr"],
+            "id": cid, "adv": adv, "fmt": fmt, "cat": fix_id.get(cid) or fix_adv.get(adv) or _text(r.get("cat")), "text": ad["text"], "head": ad["head"], "descr": ad["descr"],
             "slides": json.dumps(ad["slides"], ensure_ascii=False) if len(ad["slides"]) == len(media) else "[]",
             "cta": ad["cta"], "land": _text(r.get("land")), "dom": _text(r.get("dom")), "start": _text(r.get("start")),
             "days": _int(r.get("days")), "uses": _int(r.get("uses")), "label": _text(r.get("label")), "dur": _float(r.get("dur")),
@@ -997,7 +1003,7 @@ def run_import() -> dict:
                 elif it["dup_of"]:
                     stats["duplicates"] += 1
                 else:
-                    stats["shown"] += 1
+                    stats["off_topic" if it["cat"] == OFF_CAT else "shown"] += 1
                     stats["preview_only"] += 1 if it["preview_only"] else 0
                 vals = (it["adv"], it["fmt"], it["cat"], it["text"], it["head"], it["descr"], it["slides"], it["cta"], it["land"], it["dom"], it["start"], it["days"], it["uses"],
                         it["label"], it["dur"], json.dumps(it["media"], ensure_ascii=False), it["hash"], it["dup_of"], it["same"], active, it["raw"])

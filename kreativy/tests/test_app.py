@@ -108,7 +108,7 @@ def test_upload_and_import(srv, anon, cl):
     assert (last["rows"], last["shown"], last["duplicates"], last["no_files"], last["preview_only"], last["new"]) == (8, 5, 1, 2, 1, 8)
     have = anon.get("/api/admin/have", headers=ADM).json()
     assert have["base/Агентство Раз/1_0.jpg"] == len(img1) and "rows.json" in have
-    assert st["creatives"] == {"rows": 8, "shown": 5, "duplicates": 1, "no_files": 2}
+    assert st["creatives"] == {"rows": 8, "shown": 5, "off_topic": 0, "duplicates": 1, "no_files": 2}
     # повторная загрузка ничего не ломает и порядок показа не меняет
     with srv.db() as con:
         before = [tuple(r) for r in con.execute("SELECT id, ord FROM creatives ORDER BY id")]
@@ -318,3 +318,22 @@ def test_old_database_gets_new_column(srv, tmp_path, monkeypatch):
     srv.init_storage()
     with srv.db() as con:
         assert [tuple(r) for r in con.execute("SELECT id, same FROM creatives")] == [("1", 1)]
+
+
+def test_off_topic(srv, anon, cl):
+    """Посторонние объявления не идут в общую ленту, но открываются своей темой."""
+    before = cl.get("/api/state").json()
+    put(anon, "cat_fix.json", json.dumps({"adv": {"Агентство Три": "не туризм"}, "id": {"2": "не туризм"}}, ensure_ascii=False).encode())
+    stats = srv.run_import()
+    assert stats["off_topic"] == 2 and stats["shown"] == before["total"] - 2
+    st = cl.get("/api/state").json()
+    assert st["total"] == before["total"] - 2 and st["cats"][-1] == {"name": "не туризм", "count": 2}
+    cl.post("/api/rater", json={"name": "Темы"})
+    ids = {c["id"] for c in cl.get("/api/queue", params={"rater": "Темы", "n": 30}).json()["cards"]}
+    assert ids.isdisjoint({"2", "4"}) and len(ids) == st["total"]
+    off = cl.get("/api/queue", params={"rater": "Темы", "cat": "не туризм"}).json()
+    assert {c["id"] for c in off["cards"]} == {"2", "4"} and off["total"] == 2
+    anon.delete("/api/admin/put/cat_fix.json", headers=ADM)
+    srv.run_import()
+    assert cl.get("/api/state").json()["total"] == before["total"]
+    anon.delete("/api/admin/rater", params={"name": "Темы"}, headers=ADM)
