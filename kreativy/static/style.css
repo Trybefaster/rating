@@ -80,9 +80,14 @@ h1,h2,p{margin:0}
 .fmt{margin-left:auto;flex:none;font-size:13px;color:var(--mute);white-space:nowrap}
 .txt{margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
 .txt.empty{color:var(--mute)}
-.cta{margin-top:10px;display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:6px 11px;border:1px solid var(--line);border-radius:10px;background:var(--soft);font-size:14px}
-.cta b{font-weight:600}
-.cta span{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.offer{margin-top:12px;padding:9px 12px 10px;border:1px solid var(--line);border-radius:12px;background:var(--soft);font-size:14px;line-height:1.35}
+.offerHead{font-weight:600;overflow-wrap:anywhere}
+.offerDescr{margin-top:2px;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.offerBtn{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.offerBtn b{font-weight:600}
+.offerHead~.offerBtn b,.offerDescr~.offerBtn b{font-weight:400}
+.offerBtn span{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.offerHead+.offerBtn,.offerDescr+.offerBtn{margin-top:5px}
 .more{margin-top:10px;font-size:13px;color:var(--mute)}
 .more summary{display:inline-block;cursor:pointer;padding:4px 0;text-decoration:underline;text-underline-offset:3px;list-style:none}
 .more summary::-webkit-details-marker{display:none}

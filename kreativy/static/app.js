@@ -136,8 +136,8 @@
   // ---------- карточка ----------
   function fmtLine(c) {
     const parts = [c.fmt || ''];
-    if (c.fmt === 'видео' && c.dur) parts.push(Math.round(c.dur) + ' с');
-    if (c.fmt === 'карусель' && c.media.length > 1) parts.push(c.media.length + ' ' + plural(c.media.length, 'кадр', 'кадра', 'кадров'));
+    if (c.fmt === 'видео' && c.dur && c.media.length < 2) parts.push(Math.round(c.dur) + ' с');
+    if (c.media.length > 1) parts.push(c.media.length + ' ' + plural(c.media.length, 'кадр', 'кадра', 'кадров'));
     return parts.filter(Boolean).join(', ');
   }
   const httpUrl = u => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
@@ -189,9 +189,9 @@
         v.preload = 'metadata';
         if (m.poster) v.poster = m.poster;
         v.src = m.poster ? m.src : m.src + '#t=0.1';
-        v.addEventListener('error', broken);
-        v.addEventListener('pause', () => media.classList.add('isPaused'));
-        v.addEventListener('play', () => media.classList.remove('isPaused'));
+        v.addEventListener('error', () => { if (v.isConnected) broken(); });
+        v.addEventListener('pause', () => { if (v.isConnected) media.classList.add('isPaused'); });
+        v.addEventListener('play', () => { if (v.isConnected) media.classList.remove('isPaused'); });
         holder.append(v);
         const snd = el('button', 'snd');
         snd.type = 'button';
@@ -220,6 +220,7 @@
         [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
         pill.textContent = (i + 1) + ' из ' + c.media.length;
       }
+      if (card._offer) card._offer();
     };
 
     const sLike = el('div', 'stamp like', 'Нравится');
@@ -231,12 +232,23 @@
     advRow.append(el('div', 'adv', c.adv || 'Рекламодатель не указан'), el('div', 'fmt', fmtLine(c)));
     cap.append(advRow);
     cap.append(c.text ? el('div', 'txt', c.text) : el('div', 'txt empty', 'Без подписи'));
-    if (c.cta || c.dom) {
-      const cta = el('div', 'cta');
-      if (c.cta) cta.append(el('b', '', c.cta));
-      if (c.dom) cta.append(el('span', '', c.dom));
-      cap.append(cta);
-    }
+    // низ объявления, как в ленте: заголовок, описание и кнопка; у карусели заголовок свой у каждого кадра
+    const offer = el('div', 'offer');
+    card._offer = () => {
+      const s = (c.slides && c.slides[c._slide]) || c;
+      offer.textContent = '';
+      if (s.head) offer.append(el('div', 'offerHead', s.head));
+      if (s.descr) offer.append(el('div', 'offerDescr', s.descr));
+      if (c.cta || c.dom) {
+        const line = el('div', 'offerBtn');
+        if (c.cta) line.append(el('b', '', c.cta));
+        if (c.dom) line.append(el('span', '', c.dom));
+        offer.append(line);
+      }
+      offer.hidden = !offer.childNodes.length;
+    };
+    card._offer();
+    cap.append(offer);
     const more = el('details', 'more');
     more.append(el('summary', '', 'Подробности'));
     const dl = el('dl');
@@ -244,7 +256,7 @@
     row('Тема', c.cat);
     row('Запущено', dateRu(c.start));
     row('В показе', c.days != null ? c.days + ' ' + plural(c.days, 'день', 'дня', 'дней') : '');
-    row('Копий', c.uses != null && c.uses > 1 ? String(c.uses) : '');
+    row('Объявлений с этим креативом', c.same > 1 ? String(c.same) : '');
     row('Косвенная оценка', c.label);
     const link = (href, text) => { const a = el('a', '', text); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
     if (httpUrl(c.land)) row('Куда ведёт', link(c.land, c.land.replace(/^https?:\/\//i, '').slice(0, 60)));

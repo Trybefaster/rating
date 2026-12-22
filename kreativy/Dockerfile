@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 KR_DATA=/data
 WORKDIR /srv/kreativy
 COPY requirements.txt /srv/kreativy/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py /srv/kreativy/app.py
+COPY app.py adtext.py /srv/kreativy/
 COPY static/ /srv/kreativy/static/
 COPY tools/ /srv/kreativy/tools/
 RUN useradd -u 10002 -m kr && mkdir -p /data/media && chown -R kr /data

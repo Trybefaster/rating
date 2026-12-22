@@ -29,6 +29,9 @@ from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
+from PIL import Image, ImageChops, ImageFilter, ImageStat
+
+import adtext
 
 DATA = Path(os.environ.get("KR_DATA", "/data"))
 MEDIA = DATA / "media"
@@ -61,6 +64,9 @@ CREATE TABLE IF NOT EXISTS creatives(
   fmt TEXT NOT NULL DEFAULT '',
   cat TEXT NOT NULL DEFAULT '',
   text TEXT NOT NULL DEFAULT '',
+  head TEXT NOT NULL DEFAULT '',
+  descr TEXT NOT NULL DEFAULT '',
+  slides TEXT NOT NULL DEFAULT '[]',
   cta TEXT NOT NULL DEFAULT '',
   land TEXT NOT NULL DEFAULT '',
   dom TEXT NOT NULL DEFAULT '',
@@ -72,6 +78,7 @@ CREATE TABLE IF NOT EXISTS creatives(
   media TEXT NOT NULL DEFAULT '[]',
   hash TEXT NOT NULL DEFAULT '',
   dup_of TEXT,
+  same INTEGER NOT NULL DEFAULT 1,
   ord REAL,
   active INTEGER NOT NULL DEFAULT 1,
   raw TEXT NOT NULL DEFAULT '{}',
@@ -105,8 +112,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS answers_cid ON answers(cid) WHERE cid IS NOT N
 CREATE INDEX IF NOT EXISTS answers_rater ON answers(rater_id, round, state, id);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
+# creatives.dup_of: объявление с тем же креативом, которое показывается вместо этого; creatives.same: сколько объявлений с этим креативом.
 # answers.state: 0 - действующий ответ, 1 - заменён более поздним ответом, 2 - отменён кнопкой «Вернуть».
 # Строки из answers не удаляются никогда: в базе остаётся вся история.
+
+
+# столбцы, которых не было в первой версии базы: добавляются при запуске
+NEW_COLUMNS = {"same": "INTEGER NOT NULL DEFAULT 1", "head": "TEXT NOT NULL DEFAULT ''", "descr": "TEXT NOT NULL DEFAULT ''",
+               "slides": "TEXT NOT NULL DEFAULT '[]'"}
 
 
 def now_utc() -> str:
@@ -148,6 +161,12 @@ def init_storage() -> bytes:
     with db() as con:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA)
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(creatives)")}
+        for name, kind in NEW_COLUMNS.items():
+            if name not in cols:
+                con.execute(f"ALTER TABLE creatives ADD COLUMN {name} {kind}")
+    for part in MEDIA.rglob("*.part-*"):  # недогруженные файлы, оставшиеся после перезапуска
+        part.unlink(missing_ok=True)
     p = DATA / "secret"
     if not p.exists():
         tmp = DATA / "secret.tmp"
@@ -418,9 +437,10 @@ def card(row) -> dict:
                     "poster": ("m/" + quote(m["poster"])) if m.get("poster") else None, "preview": bool(m.get("preview"))})
     cid = row["id"]
     return {
-        "id": cid, "adv": row["adv"], "fmt": row["fmt"], "cat": row["cat"], "text": row["text"], "cta": row["cta"],
+        "id": cid, "adv": row["adv"], "fmt": row["fmt"], "cat": row["cat"], "text": row["text"], "head": row["head"],
+        "descr": row["descr"], "slides": json.loads(row["slides"] or "[]"), "cta": row["cta"],
         "dom": row["dom"], "land": row["land"], "start": row["start"], "days": row["days"], "uses": row["uses"],
-        "label": row["label"], "dur": row["dur"], "media": out,
+        "label": row["label"], "dur": row["dur"], "same": row["same"], "media": out,
         "lib": f"https://www.facebook.com/ads/library/?id={cid}" if cid.isdigit() else "",
     }
 
@@ -476,12 +496,12 @@ def api_queue(request: Request, rater: str, fmt: str = "", cat: str = "", n: int
         r = get_rater(con, rater)
         where, args = filter_sql(fmt, cat)
         total = con.execute(f"SELECT COUNT(*) FROM creatives c WHERE {where}", args).fetchone()[0]
-        done = con.execute(
-            f"SELECT COUNT(*) FROM answers a JOIN creatives c ON c.id=a.creative_id WHERE a.rater_id=? AND a.round=? AND a.state=0 AND {where}",
-            [r["id"], r["round"], *args]).fetchone()[0]
-        q = (f"SELECT c.* FROM creatives c WHERE {where} AND NOT EXISTS (SELECT 1 FROM answers a WHERE a.creative_id=c.id "
-             f"AND a.rater_id=? AND a.round=? AND a.state=0)")
-        qa = [*args, r["id"], r["round"]]
+        # креатив считается оценённым, если есть ответ на него или на любое объявление с тем же креативом
+        seen = ("SELECT COALESCE(x.dup_of, x.id) FROM answers a JOIN creatives x ON x.id=a.creative_id "
+                "WHERE a.rater_id=? AND a.round=? AND a.state=0")
+        sa = [r["id"], r["round"]]
+        done = con.execute(f"SELECT COUNT(*) FROM creatives c WHERE {where} AND c.id IN ({seen})", [*args, *sa]).fetchone()[0]
+        q, qa = f"SELECT c.* FROM creatives c WHERE {where} AND c.id NOT IN ({seen})", [*args, *sa]
         if skip_ids:
             q += f" AND c.id NOT IN ({','.join('?' * len(skip_ids))})"
             qa += skip_ids
@@ -608,18 +628,26 @@ def api_results(request: Request, rater: str, verdict: str = "", rounds: str = "
 
 
 EXPORT_COLS = ["answer_id", "время (Алматы)", "оценщик", "круг", "состояние", "ответ", "балл", "комментарий", "просмотр, с",
-               "id креатива", "рекламодатель", "формат", "тема", "подпись", "кнопка", "домен", "ссылка", "запуск", "дней в показе",
-               "копий", "оценка по косвенным признакам", "библиотека Meta", "файлы"]
+               "id креатива", "рекламодатель", "формат", "тема", "подпись", "заголовок", "кнопка", "домен", "ссылка", "запуск", "дней в показе",
+               "копий", "объявлений с этим креативом", "оценка по косвенным признакам", "библиотека Meta", "файлы"]
 STATE_RU = {0: "действует", 1: "заменён", 2: "отменён"}
 VERDICT_RU = {"like": "нравится", "dislike": "не нравится", "skip": "пропущено"}
 
 
 def export_rows(con, include_all: bool):
-    q = ("SELECT a.*, r.name AS rater, c.adv, c.fmt, c.cat, c.text, c.cta, c.dom, c.land, c.start, c.days, c.uses, c.label, c.media "
-         "FROM answers a JOIN raters r ON r.id=a.rater_id LEFT JOIN creatives c ON c.id=a.creative_id")
+    q = ("SELECT a.*, r.name AS rater, c.adv, c.fmt, c.cat, c.text, c.head, c.descr, c.cta, c.dom, c.land, c.start, c.days, c.uses, c.label, c.media, "
+         "c.same, COALESCE(c.dup_of, c.id) AS gid FROM answers a JOIN raters r ON r.id=a.rater_id LEFT JOIN creatives c ON c.id=a.creative_id")
     if not include_all:
         q += " WHERE a.state=0"
     return con.execute(q + " ORDER BY a.id").fetchall()
+
+
+def same_ads(con) -> dict[str, list]:
+    """Объявления с одним и тем же креативом: номер и подпись каждого."""
+    out: dict[str, list] = {}
+    for x in con.execute("SELECT COALESCE(dup_of, id) AS gid, id, adv, text FROM creatives WHERE active=1 AND same>1 ORDER BY id"):
+        out.setdefault(x["gid"], []).append({"id": x["id"], "adv": x["adv"], "text": x["text"]})
+    return out
 
 
 @app.get("/api/export.csv")
@@ -635,8 +663,8 @@ def api_export_csv(request: Request, all: int = 0):
             w.writerow([x["id"], to_almaty(x["created_at"]), x["rater"], x["round"], STATE_RU.get(x["state"], x["state"]),
                         VERDICT_RU.get(x["verdict"], x["verdict"]), x["score"] if x["score"] is not None else "", x["comment"],
                         round(x["view_ms"] / 1000, 1) if x["view_ms"] is not None else "", cid, x["adv"] or "", x["fmt"] or "",
-                        x["cat"] or "", x["text"] or "", x["cta"] or "", x["dom"] or "", x["land"] or "", x["start"] or "",
-                        x["days"] if x["days"] is not None else "", x["uses"] if x["uses"] is not None else "", x["label"] or "",
+                        x["cat"] or "", x["text"] or "", x["head"] or "", x["cta"] or "", x["dom"] or "", x["land"] or "", x["start"] or "",
+                        x["days"] if x["days"] is not None else "", x["uses"] if x["uses"] is not None else "", x["same"] or "", x["label"] or "",
                         f"https://www.facebook.com/ads/library/?id={cid}" if cid.isdigit() else "", files])
     name = "kreativy-otvety-" + datetime.now(ALMATY).strftime("%Y-%m-%d") + ".csv"
     return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
@@ -649,14 +677,19 @@ def api_export_json(request: Request, all: int = 0):
     need_access(request)
     out = []
     with db() as con:
+        same = same_ads(con)
         for x in export_rows(con, bool(all)):
+            twins = [t for t in same.get(x["gid"], []) if t["id"] != x["creative_id"]]
             out.append({
                 "answer_id": x["id"], "at_utc": x["created_at"], "at_almaty": to_almaty(x["created_at"]), "rater": x["rater"],
                 "round": x["round"], "state": STATE_RU.get(x["state"], x["state"]), "verdict": x["verdict"], "score": x["score"],
                 "comment": x["comment"], "view_ms": x["view_ms"], "slide": x["slide"],
-                "creative": {"id": x["creative_id"], "adv": x["adv"], "fmt": x["fmt"], "cat": x["cat"], "text": x["text"], "cta": x["cta"],
+                "creative": {"id": x["creative_id"], "adv": x["adv"], "fmt": x["fmt"], "cat": x["cat"], "text": x["text"], "head": x["head"],
+                             "descr": x["descr"], "cta": x["cta"],
                              "dom": x["dom"], "land": x["land"], "start": x["start"], "days": x["days"], "uses": x["uses"],
-                             "label": x["label"], "media": ["m/" + quote(m["src"]) for m in json.loads(x["media"] or "[]")]},
+                             "label": x["label"], "same_ads": 1 + len(twins), "same_ids": [t["id"] for t in twins],
+                             "other_texts": sorted({t["text"] for t in twins if t["text"] and t["text"] != x["text"]}),
+                             "media": ["m/" + quote(m["src"]) for m in json.loads(x["media"] or "[]")]},
             })
         raters = [rater_info(con, r) for r in con.execute("SELECT * FROM raters ORDER BY id")]
     return JSONResponse({"exported_at": now_utc(), "raters": raters, "answers": out}, headers={"Cache-Control": "no-store"})
@@ -795,6 +828,88 @@ def _float(v):
         return None
 
 
+# ---------- одинаковые креативы ----------
+# Один и тот же креатив рекламодатель запускает десятками объявлений, а сеть - ещё и от имени каждого города. Показываем его один раз.
+# Порог проверен на базе от 22.12.2026: у повторов местное отличие картинок не больше 11 из 255, у одного шаблона с другим городом,
+# ценой или языком - от 20. Такие шаблоны остаются отдельными карточками.
+SAME_LIMIT = 14
+CITY_WORDS = frozenset("алматы almaty астана astana шымкент shymkent казахстан kazakhstan kz караганда karaganda актобе aktobe тараз taraz "
+                       "атырау atyrau актау aktau уральск костанай павлодар семей усть каменогорск кокшетау".split())
+COMMON_WORDS = frozenset("турагентство туристическое агентство турфирма тур туры travel agency tour tours компания тоо premium".split())
+
+
+def _norm(t: str) -> str:
+    return re.sub(r"[\W_]+", " ", t.lower()).strip()
+
+
+def _chain(adv: str) -> str:
+    """Название сети без города: «Турагентство HT.KZ Almaty» и «Турагентство Ht.kz Астана» дают одно и то же."""
+    return " ".join([w for w in _norm(adv).split() if w not in CITY_WORDS and w not in COMMON_WORDS][:2])
+
+
+def _look(path: Path):
+    """Вид картинки: 256 перепадов яркости, пропорции, разброс яркости и уменьшенная копия для точного сравнения."""
+    try:
+        with Image.open(path) as im:
+            g = im.convert("L")
+    except Exception:  # noqa: BLE001 - файл не картинка или повреждён: сравнить нечего
+        return None
+    px = g.resize((17, 16), Image.LANCZOS).tobytes()
+    bits = 0
+    for y in range(16):
+        for x in range(16):
+            bits = bits << 1 | (px[y * 17 + x] > px[y * 17 + x + 1])
+    return bits, g.width / g.height, ImageStat.Stat(g).stddev[0], g.resize((160, 160), Image.LANCZOS)
+
+
+def _same_picture(a, b) -> bool:
+    return ImageChops.difference(a, b).filter(ImageFilter.BoxBlur(3)).getextrema()[1] <= SAME_LIMIT
+
+
+def group_same(items: list[dict]) -> list[list[dict]]:
+    """Собирает объявления с одним и тем же креативом в группы."""
+    items = [it for it in items if it["media"]]
+    par = list(range(len(items)))
+
+    def root(x: int) -> int:
+        while par[x] != x:
+            par[x] = par[par[x]]
+            x = par[x]
+        return x
+
+    first: dict[tuple, int] = {}
+    looks: dict[str, list] = {}
+    for i, it in enumerate(items):
+        it["_text"], it["_chain"] = _norm(it["text"])[:300], _chain(it["adv"])
+        j = first.setdefault((it["hash"], it["_text"]), i)  # тот же файл и та же подпись
+        par[root(i)] = root(j)
+        src = it["poster"] or (it["media"][0]["src"] if it["media"][0]["t"] == "image" else None)
+        look = _look(MEDIA / src) if src else None
+        if look and look[2] >= 12:  # почти одноцветный кадр ничего не говорит о ролике
+            looks.setdefault(it["fmt"], []).append((i, it, look))
+    for fmt, lst in looks.items():
+        lst.sort(key=lambda t: t[2][1])
+        for k, (i, a, la) in enumerate(lst):
+            for j, b, lb in lst[k + 1:]:
+                if lb[1] - la[1] > 0.03:
+                    break
+                if (la[0] ^ lb[0]).bit_count() > 40:
+                    continue
+                same_text = a["_text"] == b["_text"]
+                if not same_text and a["adv"] != b["adv"] and (not a["_chain"] or a["_chain"] != b["_chain"]):
+                    continue
+                if fmt == "видео" and (a["dur"] is None or b["dur"] is None or abs(a["dur"] - b["dur"]) > 1):
+                    continue
+                if fmt == "карусель" and not (same_text and len(a["media"]) == len(b["media"])):
+                    continue
+                if root(i) != root(j) and _same_picture(la[3], lb[3]):
+                    par[root(i)] = root(j)
+    groups: dict[int, list] = {}
+    for i, it in enumerate(items):
+        groups.setdefault(root(i), []).append(it)
+    return list(groups.values())
+
+
 def run_import() -> dict:
     """Читает rows.json (как его собрал сборщик базы) и файлы из папок base и th, обновляет таблицу creatives.
     Ответы не трогает. Порядок показа у уже известных креативов не меняется."""
@@ -832,27 +947,35 @@ def run_import() -> dict:
         elif not media and poster:
             media = [{"t": "image", "src": poster, "poster": None, "preview": True}]  # картинка не скачалась: показываем уменьшенную копию
             preview_only = True
+        adv = _text(r.get("adv"))
+        ad = adtext.parse(_text(r.get("text")), _text(r.get("cta")), adv)
         items.append({
-            "id": cid, "adv": _text(r.get("adv")), "fmt": fmt, "cat": _text(r.get("cat")), "text": _text(r.get("text")),
-            "cta": _text(r.get("cta")), "land": _text(r.get("land")), "dom": _text(r.get("dom")), "start": _text(r.get("start")),
+            "id": cid, "adv": adv, "fmt": fmt, "cat": _text(r.get("cat")), "text": ad["text"], "head": ad["head"], "descr": ad["descr"],
+            "slides": json.dumps(ad["slides"], ensure_ascii=False) if len(ad["slides"]) == len(media) else "[]",
+            "cta": ad["cta"], "land": _text(r.get("land")), "dom": _text(r.get("dom")), "start": _text(r.get("start")),
             "days": _int(r.get("days")), "uses": _int(r.get("uses")), "label": _text(r.get("label")), "dur": _float(r.get("dur")),
-            "media": media, "preview_only": preview_only,
+            "media": media, "poster": poster, "preview_only": preview_only, "dup_of": None, "same": 1, "hash": "",
             "raw": json.dumps({k: v for k, v in r.items() if k != "th64"}, ensure_ascii=False)[:20000],
         })
-    # одинаковые креативы (тот же первый файл и та же подпись) показываем один раз
-    seen: dict[tuple, str] = {}
-    for it in sorted(items, key=lambda x: x["id"]):
-        it["hash"], it["dup_of"] = "", None
+    for it in items:
         if it["media"]:
             it["hash"] = _quick_hash(MEDIA / it["media"][0]["src"])
-            key = (it["hash"], re.sub(r"\s+", " ", it["text"])[:300])
-            if key in seen:
-                it["dup_of"] = seen[key]
-            else:
-                seen[key] = it["id"]
+    groups = [g for g in group_same(items) if len(g) > 1]
     with db() as con:
         with tx(con):
             known = {r["id"]: r["ord"] for r in con.execute("SELECT id, ord FROM creatives")}
+            # какое объявление группы показывать: уже оценённое, затем уже показываемое, с самой частой подписью, самое долгое в показе
+            rated = {r[0]: r[1] for r in con.execute("SELECT creative_id, COUNT(*) FROM answers WHERE state=0 GROUP BY creative_id")}
+            shown = {r[0] for r in con.execute("SELECT id FROM creatives WHERE active=1 AND dup_of IS NULL")}
+            for g in groups:
+                texts: dict[str, int] = {}
+                for it in g:
+                    texts[it["_text"]] = texts.get(it["_text"], 0) + 1
+                g.sort(key=lambda it: (-rated.get(it["id"], 0), it["preview_only"], it["id"] not in shown, -texts[it["_text"]],
+                                       -(it["days"] or 0), it["id"]))
+                g[0]["same"] = len(g)
+                for it in g[1:]:
+                    it["dup_of"], it["same"] = g[0]["id"], len(g)
             base = max([o for o in known.values() if o is not None], default=0.0)
             base = (int(base) + 1) if known else 0
             # новые креативы: по кругу между рекламодателями, внутри рекламодателя случайно
@@ -876,15 +999,15 @@ def run_import() -> dict:
                 else:
                     stats["shown"] += 1
                     stats["preview_only"] += 1 if it["preview_only"] else 0
-                vals = (it["adv"], it["fmt"], it["cat"], it["text"], it["cta"], it["land"], it["dom"], it["start"], it["days"], it["uses"],
-                        it["label"], it["dur"], json.dumps(it["media"], ensure_ascii=False), it["hash"], it["dup_of"], active, it["raw"])
+                vals = (it["adv"], it["fmt"], it["cat"], it["text"], it["head"], it["descr"], it["slides"], it["cta"], it["land"], it["dom"], it["start"], it["days"], it["uses"],
+                        it["label"], it["dur"], json.dumps(it["media"], ensure_ascii=False), it["hash"], it["dup_of"], it["same"], active, it["raw"])
                 if it["id"] in known:
-                    con.execute("UPDATE creatives SET adv=?, fmt=?, cat=?, text=?, cta=?, land=?, dom=?, start=?, days=?, uses=?, label=?, "
-                                "dur=?, media=?, hash=?, dup_of=?, active=?, raw=? WHERE id=?", (*vals, it["id"]))
+                    con.execute("UPDATE creatives SET adv=?, fmt=?, cat=?, text=?, head=?, descr=?, slides=?, cta=?, land=?, dom=?, start=?, days=?, uses=?, label=?, "
+                                "dur=?, media=?, hash=?, dup_of=?, same=?, active=?, raw=? WHERE id=?", (*vals, it["id"]))
                 else:
                     stats["new"] += 1
-                    con.execute("INSERT INTO creatives(adv, fmt, cat, text, cta, land, dom, start, days, uses, label, dur, media, hash, dup_of, "
-                                "active, raw, id, ord, added_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    con.execute("INSERT INTO creatives(adv, fmt, cat, text, head, descr, slides, cta, land, dom, start, days, uses, label, dur, media, hash, dup_of, "
+                                "same, active, raw, id, ord, added_at) VALUES(" + ",".join("?" * 24) + ")",
                                 (*vals, it["id"], new_ord[it["id"]], now_utc()))
             con.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('import_last', ?)", (json.dumps({"at": now_utc(), **stats}, ensure_ascii=False),))
     return stats

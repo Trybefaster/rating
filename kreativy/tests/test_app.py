@@ -223,3 +223,98 @@ def test_admin_delete_rater(srv, anon, cl):
     assert anon.head("/health").status_code == 200 and anon.head("/robots.txt").status_code == 200
     r = anon.get("/handover.py")
     assert r.status_code == 200 and "X-Admin-Key" in r.text and ADMIN not in r.text
+
+
+def _poster(title, price, quality=88, size=(480, 600), seed=1):
+    """Картинка объявления: фон с фигурами, заголовок и цена."""
+    import io
+    import random
+
+    from PIL import Image, ImageDraw
+    rnd = random.Random(seed)
+    im = Image.new("RGB", size, (30, 110, 170))
+    d = ImageDraw.Draw(im)
+    for _ in range(9):
+        x, y, r = rnd.randint(0, size[0]), rnd.randint(0, size[1]), rnd.randint(30, 120)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=tuple(rnd.randint(0, 255) for _ in range(3)))
+    d.rectangle([20, 20, 460, 110], fill="white")
+    d.text((40, 30), title, fill="black", font_size=56)
+    d.rectangle([20, 470, 400, 570], fill=(255, 200, 0))
+    d.text((40, 490), price, fill="black", font_size=52)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=quality)
+    return buf.getvalue()
+
+
+def test_same_creatives(srv, anon, cl):
+    """Один креатив в разных объявлениях показывается один раз, шаблон с другой ценой - отдельно."""
+    assert srv._chain("Турагентство HT.KZ Almaty") == srv._chain("Турагентство Ht.kz Астана") != ""
+    assert srv._chain("Тур") == "" and srv._chain("Sunny Travel Алматы") == "sunny"
+    a90, a60, price = _poster("Vietnam", "350 000", 92), _poster("Vietnam", "350 000", 60), _poster("Vietnam", "899 000", 92)
+    other = _poster("Egypt", "289 000", seed=5)
+    assert a90 != a60  # файлы разные, картинка одна
+    base = [
+        ("101", "Турагентство Сеть Алматы", "картинка", "Подпись один", a90, 5), ("102", "Турагентство Сеть Алматы", "картинка", "Подпись один", a60, 9),
+        ("103", "Турагентство Сеть Астана", "картинка", "Подпись два", a60, 1), ("104", "Турагентство Сеть Алматы", "картинка", "Подпись один", price, 1),
+        ("105", "Третье агентство", "картинка", "Своя подпись", a60, 1), ("106", "Чужое агентство", "картинка", "Подпись один", a90, 1),
+        ("107", "Турагентство Сеть Алматы", "картинка", "Египет", other, 1),
+    ]
+    old = json.loads((srv.MEDIA / "rows.json").read_text(encoding="utf-8"))
+    rows = list(old)
+    for cid, adv, fmt, text, blob, days in base:
+        put(anon, f"base/{adv}/{cid}_0.jpg", blob)
+        put(anon, f"th/{cid}.jpg", blob)
+        rows.append({"id": cid, "adv": adv, "fmt": fmt, "cat": "проверка повторов", "text": text, "days": days, "files": [f"{adv}/{cid}_0.jpg"], "th": f"th/{cid}.jpg"})
+    # ролики: один кадр и одна длительность - повтор; другая длительность - другой ролик
+    for cid, dur in (("111", 20), ("112", 20), ("113", 35)):
+        put(anon, f"base/Ролики/{cid}_0.mp4", cid.encode() * 1000)
+        put(anon, f"th/{cid}.jpg", other)
+        rows.append({"id": cid, "adv": "Ролики", "fmt": "видео", "cat": "проверка повторов", "text": "Ролик", "dur": dur, "files": [f"Ролики/{cid}_0.mp4"], "th": f"th/{cid}.jpg"})
+    put(anon, "rows.json", json.dumps(rows, ensure_ascii=False).encode())
+    srv.run_import()
+    with srv.db() as con:
+        got = {r["id"]: (r["dup_of"], r["same"]) for r in con.execute("SELECT id, dup_of, same FROM creatives WHERE cat='проверка повторов'")}
+    # 101, 102 и 103 - одна картинка одной сети; 106 - та же картинка с той же подписью у другого агентства, тоже повтор
+    group = {i for i in ("101", "102", "103", "106")}
+    rep = [i for i in group if got[i][0] is None]
+    assert rep == ["102"], got  # подпись самая частая, дольше всех в показе
+    assert all(got[i] == ("102", 4) for i in group - {"102"}) and got["102"] == (None, 4)
+    assert got["104"] == (None, 1) and got["105"] == (None, 1) and got["107"] == (None, 1)
+    assert got["113"] == (None, 1) and sorted([got["111"][0] or "", got["112"][0] or ""]) == ["", "111"] or got["111"][0] == "112"
+
+    cl.post("/api/rater", json={"name": "Повторы"})
+    q = {"rater": "Повторы", "cat": "проверка повторов", "n": 30}
+    first = cl.get("/api/queue", params=q).json()
+    ids = {c["id"] for c in first["cards"]}
+    assert len(ids) == first["total"] == 6 and "102" in ids and next(c for c in first["cards"] if c["id"] == "102")["same"] == 4
+    # ответ на скрытое объявление группы засчитывается всему креативу
+    cl.post("/api/answer", json={"rater": "Повторы", "creative_id": "103", "verdict": "like", "cid": "same-1"})
+    after = cl.get("/api/queue", params=q).json()
+    assert "102" not in {c["id"] for c in after["cards"]} and (after["total"], after["done"]) == (6, 1)
+    # при новом разборе показывается уже оценённое объявление, повторно карточка не появляется
+    srv.run_import()
+    with srv.db() as con:
+        assert con.execute("SELECT dup_of FROM creatives WHERE id='103'").fetchone()[0] is None
+        assert con.execute("SELECT dup_of FROM creatives WHERE id='102'").fetchone()[0] == "103"
+    again = cl.get("/api/queue", params=q).json()
+    assert {"101", "102", "103", "106"}.isdisjoint({c["id"] for c in again["cards"]}) and again["done"] == 1
+    a = next(a for a in cl.get("/api/export.json").json()["answers"] if a["rater"] == "Повторы")["creative"]
+    assert a["same_ads"] == 4 and sorted(a["same_ids"]) == ["101", "102", "106"] and a["other_texts"] == ["Подпись один"]
+    assert anon.delete("/api/admin/rater", params={"name": "Повторы"}, headers=ADM).status_code == 200
+
+
+def test_old_database_gets_new_column(srv, tmp_path, monkeypatch):
+    """База первой версии без столбца same дополняется при запуске, данные остаются."""
+    import sqlite3
+    f = tmp_path / "old.db"
+    con = sqlite3.connect(f)
+    con.executescript(srv.SCHEMA.replace("  same INTEGER NOT NULL DEFAULT 1,\n", ""))
+    con.execute("INSERT INTO creatives(id, added_at) VALUES('1', 'x')")
+    con.commit()
+    con.close()
+    monkeypatch.setattr(srv, "DB_FILE", f)
+    monkeypatch.setattr(srv, "DATA", tmp_path)
+    monkeypatch.setattr(srv, "MEDIA", tmp_path / "media")
+    srv.init_storage()
+    with srv.db() as con:
+        assert [tuple(r) for r in con.execute("SELECT id, same FROM creatives")] == [("1", 1)]
