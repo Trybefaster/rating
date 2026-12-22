@@ -676,7 +676,13 @@
   async function start() {
     S.state = await api('api/state?' + qs({ rater: S.rater }));
     if (!S.rater) { setView('note'); note.textContent = ''; askWho(false); return; }
-    if (!S.state.me) await api('api/rater', { body: { name: S.rater } });
+    const me = S.state.me || await api('api/rater', { body: { name: S.rater } });
+    if (me.name !== S.rater) {  // второе имя того же человека: дальше работаем под основным
+      for (const a of S.pending) if (a.rater === S.rater) a.rater = me.name;
+      S.rater = me.name;
+      store.set('kr_rater', S.rater);
+      store.set('kr_pending', S.pending);
+    }
     await flush();
     await refill(true);
   }

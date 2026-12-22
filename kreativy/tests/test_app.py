@@ -308,7 +308,7 @@ def test_old_database_gets_new_column(srv, tmp_path, monkeypatch):
     import sqlite3
     f = tmp_path / "old.db"
     con = sqlite3.connect(f)
-    con.executescript(srv.SCHEMA.replace("  same INTEGER NOT NULL DEFAULT 1,\n", ""))
+    con.executescript(srv.SCHEMA.replace("  same INTEGER NOT NULL DEFAULT 1,\n", "").replace("  alias_of INTEGER,\n", ""))
     con.execute("INSERT INTO creatives(id, added_at) VALUES('1', 'x')")
     con.commit()
     con.close()
@@ -337,3 +337,25 @@ def test_off_topic(srv, anon, cl):
     srv.run_import()
     assert cl.get("/api/state").json()["total"] == before["total"]
     anon.delete("/api/admin/rater", params={"name": "Темы"}, headers=ADM)
+
+
+def test_alias(srv, anon, cl):
+    """Два имени одного человека: общий счёт карточек, ответы не теряются."""
+    for n in ("Саша", "Александр"):
+        cl.post("/api/rater", json={"name": n})
+    ids = [c["id"] for c in cl.get("/api/queue", params={"rater": "Саша"}).json()["cards"]]
+    cl.post("/api/answer", json={"rater": "Саша", "creative_id": ids[0], "verdict": "like", "cid": "al-1"})
+    cl.post("/api/answer", json={"rater": "Саша", "creative_id": ids[1], "verdict": "like", "cid": "al-2"})
+    cl.post("/api/answer", json={"rater": "Александр", "creative_id": ids[1], "verdict": "dislike", "cid": "al-3"})
+    assert cl.post("/api/admin/alias", params={"name": "Саша", "to": "Александр"}).status_code == 403
+    r = anon.post("/api/admin/alias", params={"name": "Саша", "to": "Александр"}, headers=ADM).json()
+    assert r == {"ok": True, "name": "Александр", "moved": 2}
+    assert cl.post("/api/rater", json={"name": "саша"}).json() == {"name": "Александр", "round": 1, "done": 2, "done_all_rounds": 2}
+    for n in ("Саша", "Александр"):
+        q = cl.get("/api/queue", params={"rater": n}).json()
+        assert q["done"] == 2 and {ids[0], ids[1]}.isdisjoint({c["id"] for c in q["cards"]})
+    names = [x["name"] for x in cl.get("/api/state").json()["raters"]]
+    assert "Александр" in names and "Саша" not in names
+    assert {a["creative"]["id"]: a["verdict"] for a in cl.get("/api/export.json").json()["answers"] if a["rater"] == "Александр"} == {ids[0]: "like", ids[1]: "dislike"}
+    assert anon.delete("/api/admin/rater", params={"name": "Александр"}, headers=ADM).json()["answers_deleted"] == 3
+    assert cl.get("/api/queue", params={"rater": "Саша"}).status_code == 404

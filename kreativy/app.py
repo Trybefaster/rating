@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS raters(
   name TEXT NOT NULL,
   key TEXT NOT NULL UNIQUE,
   round INTEGER NOT NULL DEFAULT 1,
+  alias_of INTEGER,
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS answers(
@@ -166,6 +167,8 @@ def init_storage() -> bytes:
         for name, kind in NEW_COLUMNS.items():
             if name not in cols:
                 con.execute(f"ALTER TABLE creatives ADD COLUMN {name} {kind}")
+        if "alias_of" not in {r["name"] for r in con.execute("PRAGMA table_info(raters)")}:
+            con.execute("ALTER TABLE raters ADD COLUMN alias_of INTEGER")
     for part in MEDIA.rglob("*.part-*"):  # недогруженные файлы, оставшиеся после перезапуска
         part.unlink(missing_ok=True)
     p = DATA / "secret"
@@ -420,6 +423,8 @@ def get_rater(con, name, create: bool = False):
         row = con.execute("SELECT * FROM raters WHERE key=?", (name_key(name),)).fetchone()
     if row is None:
         raise HTTPException(404, "Нет такого оценщика")
+    if row["alias_of"]:  # второе имя того же человека
+        row = con.execute("SELECT * FROM raters WHERE id=?", (row["alias_of"],)).fetchone()
     return row
 
 
@@ -468,7 +473,7 @@ def api_state(request: Request, rater: str = ""):
             f"SELECT fmt, COUNT(*) {shown} AND cat<>? AND fmt<>'' GROUP BY fmt ORDER BY COUNT(*) DESC", (OFF_CAT,))]
         cats = [{"name": r[0], "count": r[1]} for r in con.execute(
             f"SELECT cat, COUNT(*) {shown} AND cat<>'' GROUP BY cat ORDER BY cat=?, COUNT(*) DESC", (OFF_CAT,))]
-        raters = [rater_info(con, r) for r in con.execute("SELECT * FROM raters ORDER BY id")]
+        raters = [rater_info(con, r) for r in con.execute("SELECT * FROM raters WHERE alias_of IS NULL ORDER BY id")]
         me = None
         if rater.strip():
             try:
@@ -692,7 +697,7 @@ def api_export_json(request: Request, all: int = 0):
                              "other_texts": sorted({t["text"] for t in twins if t["text"] and t["text"] != x["text"]}),
                              "media": ["m/" + quote(m["src"]) for m in json.loads(x["media"] or "[]")]},
             })
-        raters = [rater_info(con, r) for r in con.execute("SELECT * FROM raters ORDER BY id")]
+        raters = [rater_info(con, r) for r in con.execute("SELECT * FROM raters WHERE alias_of IS NULL ORDER BY id")]
     return JSONResponse({"exported_at": now_utc(), "raters": raters, "answers": out}, headers={"Cache-Control": "no-store"})
 
 
@@ -772,11 +777,29 @@ def admin_status(request: Request):
         c = con.execute("SELECT COUNT(*), SUM(active=1 AND dup_of IS NULL AND cat<>?), SUM(dup_of IS NOT NULL), SUM(active=0), "
                         "SUM(active=1 AND dup_of IS NULL AND cat=?) FROM creatives", (OFF_CAT, OFF_CAT)).fetchone()
         a = con.execute("SELECT COUNT(*), SUM(state=0) FROM answers").fetchone()
-        raters = [rater_info(con, r) for r in con.execute("SELECT * FROM raters ORDER BY id")]
+        raters = [rater_info(con, r) for r in con.execute("SELECT * FROM raters WHERE alias_of IS NULL ORDER BY id")]
     return {"version": VERSION, "disk_free_gb": round(du.free / 1e9, 2), "disk_total_gb": round(du.total / 1e9, 2),
             "media_files": n_files, "media_gb": round(n_bytes / 1e9, 3),
             "creatives": {"rows": c[0], "shown": c[1] or 0, "off_topic": c[4] or 0, "duplicates": c[2] or 0, "no_files": c[3] or 0},
             "answers": {"rows": a[0], "live": a[1] or 0}, "raters": raters, "import": _import}
+
+
+@app.post("/api/admin/alias")
+def admin_alias(request: Request, name: str, to: str):
+    """Объединяет два имени одного человека: ответы переходят к основному имени, дальше оба имени ведут один счёт карточек."""
+    need_admin(request)
+    with db() as con:
+        with tx(con):
+            a, b = get_rater(con, name), get_rater(con, to)
+            if a["id"] == b["id"]:
+                return {"ok": True, "name": b["name"], "moved": 0}
+            con.execute("UPDATE answers SET state=1 WHERE rater_id=? AND state=0 AND EXISTS (SELECT 1 FROM answers x WHERE x.rater_id=? AND x.state=0 "
+                        "AND x.round=answers.round AND x.creative_id=answers.creative_id)", (a["id"], b["id"]))
+            moved = con.execute("UPDATE answers SET rater_id=? WHERE rater_id=?", (b["id"], a["id"])).rowcount
+            con.execute("UPDATE raters SET alias_of=? WHERE id=? OR alias_of=?", (b["id"], a["id"], a["id"]))
+            if a["round"] > b["round"]:
+                con.execute("UPDATE raters SET round=? WHERE id=?", (a["round"], b["id"]))
+    return {"ok": True, "name": b["name"], "moved": moved}
 
 
 @app.delete("/api/admin/rater")
@@ -787,7 +810,7 @@ def admin_delete_rater(request: Request, name: str):
         with tx(con):
             r = get_rater(con, name)
             n = con.execute("DELETE FROM answers WHERE rater_id=?", (r["id"],)).rowcount
-            con.execute("DELETE FROM raters WHERE id=?", (r["id"],))
+            con.execute("DELETE FROM raters WHERE id=? OR alias_of=?", (r["id"], r["id"]))
     return {"ok": True, "name": r["name"], "answers_deleted": n}
 
 
