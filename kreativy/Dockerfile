@@ -6,6 +6,7 @@ COPY requirements.txt /srv/kreativy/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py /srv/kreativy/app.py
 COPY static/ /srv/kreativy/static/
+COPY tools/ /srv/kreativy/tools/
 RUN useradd -u 10002 -m kr && mkdir -p /data/media && chown -R kr /data
 USER kr
 EXPOSE 8000

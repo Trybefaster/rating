@@ -346,6 +346,15 @@ def favicon(request: Request):
     return file_response(request, STATIC / "icon.svg", cache="public, max-age=86400")
 
 
+@app.api_route("/handover.py", methods=["GET", "HEAD"])
+def handover_script(request: Request):
+    """Сценарий передачи базы креативов (tools/handover.py). Секретов в нём нет: ключ передаётся при запуске."""
+    f = Path(__file__).parent / "tools" / "handover.py"
+    if not f.is_file():
+        raise HTTPException(404, "Нет такого файла")
+    return PlainTextResponse(f.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+
+
 @app.api_route("/robots.txt", methods=["GET", "HEAD"])
 def robots():
     return PlainTextResponse("User-agent: *\nDisallow: /\n")

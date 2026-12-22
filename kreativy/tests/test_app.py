@@ -221,3 +221,5 @@ def test_admin_delete_rater(srv, anon, cl):
     assert all(a["rater"] != "Проверка" for a in cl.get("/api/export.json", params={"all": 1}).json()["answers"])
     assert anon.delete("/api/admin/rater", params={"name": "Проверка"}, headers=ADM).status_code == 404
     assert anon.head("/health").status_code == 200 and anon.head("/robots.txt").status_code == 200
+    r = anon.get("/handover.py")
+    assert r.status_code == 200 and "X-Admin-Key" in r.text and ADMIN not in r.text
