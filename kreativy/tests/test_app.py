@@ -359,3 +359,23 @@ def test_alias(srv, anon, cl):
     assert {a["creative"]["id"]: a["verdict"] for a in cl.get("/api/export.json").json()["answers"] if a["rater"] == "Александр"} == {ids[0]: "like", ids[1]: "dislike"}
     assert anon.delete("/api/admin/rater", params={"name": "Александр"}, headers=ADM).json()["answers_deleted"] == 3
     assert cl.get("/api/queue", params={"rater": "Саша"}).status_code == 404
+
+
+def test_backup_status(srv, anon, cl):
+    """Состояние ночной копии видно снаружи: время снимка, целость и число ответов. Снимок делается теми же командами, что в ops/backup.sh."""
+    import sqlite3
+    assert anon.get("/api/admin/status", headers=ADM).json()["backup_last"] is None
+    cl.post("/api/rater", json={"name": "Копия"})
+    first = cl.get("/api/queue", params={"rater": "Копия"}).json()["cards"][0]["id"]
+    cl.post("/api/answer", json={"rater": "Копия", "creative_id": first, "verdict": "like", "cid": "bk-1"})
+    s, d = sqlite3.connect(srv.DB_FILE), sqlite3.connect(srv.DATA / "backup.db")
+    s.backup(d)
+    total = s.execute("SELECT COUNT(*) FROM answers").fetchone()[0]
+    d.close()
+    s.close()
+    b = anon.get("/api/admin/status", headers=ADM).json()["backup_last"]
+    assert b["ok"] is True and b["answers"] == total >= 1 and b["bytes"] > 0
+    (srv.DATA / "backup.db").write_bytes(b"ne baza" * 100)
+    assert anon.get("/api/admin/status", headers=ADM).json()["backup_last"]["ok"] is False
+    (srv.DATA / "backup.db").unlink()
+    anon.delete("/api/admin/rater", params={"name": "Копия"}, headers=ADM)

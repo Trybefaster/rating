@@ -764,6 +764,18 @@ def admin_get(request: Request, path: str):
     return file_response(request, f, cache="no-store")
 
 
+def _count_backup(path: Path) -> dict:
+    """Открывает снимок базы только для чтения и считает в нём ответы: так видно, что копия целая."""
+    try:
+        con = sqlite3.connect(f"file:{quote(str(path))}?mode=ro&immutable=1", uri=True)
+        try:
+            return {"ok": con.execute("PRAGMA quick_check").fetchone()[0] == "ok", "answers": con.execute("SELECT COUNT(*) FROM answers").fetchone()[0]}
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        return {"ok": False, "error": str(e)[:200]}
+
+
 @app.get("/api/admin/status")
 def admin_status(request: Request):
     need_admin(request)
@@ -778,7 +790,11 @@ def admin_status(request: Request):
                         "SUM(active=1 AND dup_of IS NULL AND cat=?) FROM creatives", (OFF_CAT, OFF_CAT)).fetchone()
         a = con.execute("SELECT COUNT(*), SUM(state=0) FROM answers").fetchone()
         raters = [rater_info(con, r) for r in con.execute("SELECT * FROM raters WHERE alias_of IS NULL ORDER BY id")]
-    return {"version": VERSION, "disk_free_gb": round(du.free / 1e9, 2), "disk_total_gb": round(du.total / 1e9, 2),
+    # ночную копию делает ops/backup.sh: сначала согласованный снимок /data/backup.db, затем сжатый файл в /var/backups/rating
+    snap = DATA / "backup.db"
+    backup = {"at": to_almaty(datetime.fromtimestamp(snap.stat().st_mtime, timezone.utc).isoformat()), "bytes": snap.stat().st_size,
+              **_count_backup(snap)} if snap.is_file() else None
+    return {"version": VERSION, "backup_last": backup, "disk_free_gb": round(du.free / 1e9, 2), "disk_total_gb": round(du.total / 1e9, 2),
             "media_files": n_files, "media_gb": round(n_bytes / 1e9, 3),
             "creatives": {"rows": c[0], "shown": c[1] or 0, "off_topic": c[4] or 0, "duplicates": c[2] or 0, "no_files": c[3] or 0},
             "answers": {"rows": a[0], "live": a[1] or 0}, "raters": raters, "import": _import}
