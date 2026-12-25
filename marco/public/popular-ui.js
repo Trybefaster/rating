@@ -213,8 +213,23 @@
     facts(a, [['В пути', p.flight], ['Виза', p.visa], ['Море', p.sea], ['Ориентир цены', p.price || 'средняя заявка из Алматы за год: ' + M.money(p.avg)]]);
     return w;
   }
-  function tours(d) {
-    if (!d.tours.length) return;
+  // Пока туроператоры не подключены, на месте живых туров стоит честная заглушка. Появятся туры - она исчезнет сама.
+  function stub(d, shown) {
+    var box = el('section', 'live soon'), S_ = window.MARCO_SAMPLES || { tours: [] };
+    add(box, el('h2', '', 'Туры на ваши даты'));
+    add(box, el('p', '', d.failed ? 'Цены сейчас не загрузились. Нажмите «Получить подборку», и менеджер пришлёт варианты на ваши даты.'
+      : d.source ? 'Готовых туров на эти даты сейчас нет. Нажмите «Получить подборку»: менеджер проверит соседние дни и пришлёт варианты.'
+        : 'Скоро здесь будут туры с ценами прямо от туроператоров, мы их подключаем. А пока цены на ваши даты проверяет менеджер: нажмите «Получить подборку», и он пришлёт 3-5 вариантов.'));
+    var list = d.source ? [] : M.samplesFor(c, shown.map(function (r) { return r.place.id; }), S_.tours);
+    if (list.length) add(box, el('p', 'was', 'Для ориентира: за сколько похожие туры предлагали агентства Алматы ' + S_.when));
+    list.forEach(function (t) {
+      var a = add(box, el('article', 'tour old')); add(a, el('b', '', t.hotel + ' ' + t.stars + '★')); add(a, el('span', 'price', t.price.toLocaleString('ru-RU') + ' ₸'));
+      add(a, el('span', 'sub', [M.place(t.place).name, t.date, t.meal, t.party].filter(Boolean).join(', ')));
+    });
+    app.insertBefore(box, app.querySelector('.place'));
+  }
+  function tours(d, shown) {
+    if (!d.tours.length) return stub(d, shown);
     var box = el('section', 'live'); add(box, el('h2', '', 'Туры на ваши даты'));
     d.tours.forEach(function (t) {
       var a = add(box, el('article', 'tour')); add(a, el('b', '', t.hotel + (t.stars ? ' ' + t.stars + '★' : ''))); add(a, el('span', 'price', Number(t.price).toLocaleString('ru-RU') + ' ' + (t.currency || '₸')));
@@ -258,7 +273,8 @@
       var l2 = add(why, el('ul')); rest.forEach(function (r) { var li = add(l2, el('li')); add(li, el('b', '', r.place.name)); add(li, document.createTextNode(': ' + (r.minus[0] || 'подходит, но другие варианты ближе к вашим ответам.'))); });
     }
     add(app, el('p', 'hint', 'Факты проверены ' + D.checked + '. Цены назвали нам агентства Алматы 21-22 декабря 2026 года, они меняются каждый день. Точные варианты с ценами на ваши даты пришлёт менеджер.'));
-    M.searchTours(c, window.MARCO_TOURS_API, window.fetch.bind(window)).then(tours);
+    var here = app.querySelector('.place');
+    M.searchTours(c, window.MARCO_TOURS_API, window.fetch.bind(window)).then(function (d) { if (here.isConnected) tours(d, top); });
   }, ['Получить подборку', function () { S.haptic(); track('ask'); S.go('contact'); }]);
   V.result.back = function () { S.go('wish'); };
 

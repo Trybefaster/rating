@@ -121,8 +121,22 @@
     return fetchImpl(api + (api.indexOf('?') < 0 ? '?' : '&') + q).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(function (d) {
         var ok = (d && d.tours || []).filter(function (t) { return t && t.hotel && t.place && t.date && Number(t.price) > 0; });
-        return { source: api, updated: d.updated || '', tours: ok.slice(0, 10) };
+        // source: null в ответе сервера значит, что ни один туроператор ещё не подключён
+        return { source: d && d.source === null ? null : api, updated: d && d.updated || '', tours: ok.slice(0, 10) };
       }).catch(function () { return { source: api, failed: true, tours: [] }; });
+  }
+
+  // Заглушка до подключения туроператоров: настоящие предложения агентств для ориентира (data-samples.js).
+  // Берём только похожие: показанное направление, не дальше двух месяцев, с детьми к детям, пара к паре. Нет похожих - не показываем ничего.
+  function samplesFor(c, shown, all) {
+    if (c.month == null) return [];
+    var kids = c.kids.length > 0, one = shown.length === 1;
+    var gap = function (s) { var d = Math.abs(s.m - c.month); return Math.min(d, 12 - d); };
+    var fit = (all || []).filter(function (s) { return shown.indexOf(s.place) >= 0 && s.kids === kids && gap(s) <= 2 && (!c.stars || s.stars >= Number(c.stars)); })
+      .sort(function (x, y) { return gap(x) - gap(y); });
+    var out = [];
+    shown.forEach(function (id) { fit.filter(function (s) { return s.place === id; }).slice(0, one ? 3 : 1).forEach(function (s) { out.push(s); }); });
+    return out.slice(0, 3);
   }
 
   // Год курорта линией воды, как в журнале
@@ -134,6 +148,6 @@
   }
 
   root.MarcoPick = { data: P, blank: blank, place: place, filterById: filterById, parseGo: parseGo, bestMonths: bestMonths, rank: rank, who: who, when: when,
-    leadFrom: leadFrom, searchTours: searchTours, wavePath: wavePath, money: money, cap: cap, join: join, MAX_WISH: MAX_WISH, MAX_PLACES: MAX_PLACES };
+    leadFrom: leadFrom, searchTours: searchTours, samplesFor: samplesFor, wavePath: wavePath, money: money, cap: cap, join: join, MAX_WISH: MAX_WISH, MAX_PLACES: MAX_PLACES };
   if (typeof module !== 'undefined') module.exports = root.MarcoPick;
 })(typeof window !== 'undefined' ? window : globalThis);
