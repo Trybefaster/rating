@@ -87,14 +87,15 @@ select { background: var(--card); }
 @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .fade { animation: none; } }
 
-/* Развилка и подборщик. Правила выше относятся к экзотическим турам и не менялись. */
+/* Развилка и подборщик. Правила выше относятся к экзотическим турам и не менялись.
+   Цвета в браузере общие для обеих веток, в Telegram обе берут цвета Telegram. */
 .pop { --water: #009b9b; --float: #e23f17; --ok: #007b7b; }
 .dark .pop { --water: #17b3ae; --float: #ff6a45; --ok: #4fd0c9; }
-.web .pop {
+.web body, .web .pop {
   --bg: #eef8f7; --card: #fff; --text: #052f38; --hint: #4b6a70; --line: #d3e3e4; --accent: #d83a14; --on-accent: #fff; --bad: #b3261e;
 }
 @media (prefers-color-scheme: dark) {
-  .web .pop {
+  .web body, .web .pop {
     --bg: #062329; --card: #0d3138; --text: #e6f5f3; --hint: #9dbcbd; --line: #1f4a51; --accent: #ff6a45; --on-accent: #1d0700; --water: #17b3ae; --float: #ff6a45; --ok: #4fd0c9; --bad: #ff9c8a;
   }
 }
