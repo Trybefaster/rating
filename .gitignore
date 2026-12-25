@@ -6,3 +6,4 @@ __pycache__/
 site/
 site.tmp/
 private/
+marco.env

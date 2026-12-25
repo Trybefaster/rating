@@ -47,6 +47,7 @@ services:
     volumes:
       - ./caddy:/etc/caddy:ro
       - ./site:/srv/site:ro
+      - ./marco/journal/public:/srv/journal:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
@@ -65,6 +66,23 @@ services:
     mem_limit: 512m
     volumes:
       - kreativy_data:/data
+  # Marco Travel: мини-приложение бота, база и заявки на marco.panpro.agency (папка marco, описание в marco/DEPLOY.md).
+  # Ключи операторов и Threads лежат на сервере в /opt/rating/marco.env. Здесь только отпечаток ключа управления (SHA-256).
+  marco:
+    build:
+      context: ./marco
+    restart: unless-stopped
+    env_file:
+      - path: ./marco.env
+        required: false
+    environment:
+      MARCO_ADMIN_SHA256: "${MARCO_ADMIN_SHA256:-2af230629aed0ad0b59503c50497fafa1fa3aa86ce752a1b21843d7cf1776c44}"
+      MARCO_LEADS_FORWARD: "https://script.google.com/macros/s/AKfycbyV0ayYGJYIZ2XDOOUXSXE0-E48b1kqXg6VfFxkjc-vT81KWMOYXi0Gp0cTkjmbz-Es/exec"
+      APP_VERSION: ${APP_VERSION:-dev}
+      TZ: Asia/Almaty
+    mem_limit: 512m
+    volumes:
+      - marco_data:/data
   # Ежемесячный пересчет и сборка сайта. Постоянно не работает: его запускают ops/monthly.sh и ops/rebuild.sh (профиль pipeline).
   # Расчет лежит на сервере в /opt/rating/private и в репозиторий не попадает; пути внутри контейнера те же, что в рабочей среде расчета.
   pipeline:
@@ -94,3 +112,4 @@ volumes:
   caddy_data: {}
   caddy_config: {}
   kreativy_data: {}
+  marco_data: {}

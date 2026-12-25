@@ -1,0 +1,25 @@
+[
+ {
+  "id": "vesna-nha-trang",
+  "name": "Vesna Hotel Nha Trang",
+  "place": "nhatrang",
+  "area": "набережная Чан Фу",
+  "stars": 5,
+  "links": [
+   "https://vietnamspot.ru/blog/vesna-nha-trang"
+  ],
+  "updated": "2026-12-25"
+ },
+ {
+  "id": "rixos-radamis-sharm",
+  "name": "Rixos Radamis Sharm El Sheikh",
+  "place": "sharm",
+  "area": "Набк-Бей",
+  "stars": 5,
+  "links": [
+   "https://tophotels.ru/review/2796243",
+   "https://www.tripadvisor.com/Hotel_Review-d27701784.html"
+  ],
+  "updated": "2026-12-25"
+ }
+]

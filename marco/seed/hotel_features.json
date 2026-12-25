@@ -1,0 +1,276 @@
+[
+ {
+  "hotel_id": "vesna-nha-trang",
+  "feature": "near",
+  "value": 0,
+  "confidence": 0.54,
+  "mentions": 2,
+  "note": "До воды около 160 метров, но через оживлённую набережную.",
+  "months": "",
+  "sources": [
+   "https://vietnamspot.ru/blog/vesna-nha-trang"
+  ],
+  "seen_from": "2026-10",
+  "seen_to": "2026-12",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "vesna-nha-trang",
+  "feature": "quiet",
+  "value": -1,
+  "confidence": 0.74,
+  "mentions": 4,
+  "note": "Гудки с набережной слышны даже на семнадцатом этаже.",
+  "months": "",
+  "sources": [
+   "https://vietnamspot.ru/blog/vesna-nha-trang"
+  ],
+  "seen_from": "2026-06",
+  "seen_to": "2026-10",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "vesna-nha-trang",
+  "feature": "fresh",
+  "value": -1,
+  "confidence": 0.85,
+  "mentions": 13,
+  "note": "Номера называют уставшими: про ремонт один хороший отзыв из четырнадцати.",
+  "months": "",
+  "sources": [
+   "https://vietnamspot.ru/blog/vesna-nha-trang"
+  ],
+  "seen_from": "2026-05",
+  "seen_to": "2026-10",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "vesna-nha-trang",
+  "feature": "food",
+  "value": 1,
+  "confidence": 0.85,
+  "mentions": 12,
+  "note": "Завтрак хвалят чаще всего остального.",
+  "months": "",
+  "sources": [
+   "https://vietnamspot.ru/blog/vesna-nha-trang"
+  ],
+  "seen_from": "2026-06",
+  "seen_to": "2026-10",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "vesna-nha-trang",
+  "feature": "ru",
+  "value": 0,
+  "confidence": 0.54,
+  "mentions": 2,
+  "note": "Русский в списке языков есть, но гости пишут, что на нём почти не говорят.",
+  "months": "",
+  "sources": [
+   "https://vietnamspot.ru/blog/vesna-nha-trang"
+  ],
+  "seen_from": "2026-06",
+  "seen_to": "2026-07",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "vesna-nha-trang",
+  "feature": "easy",
+  "value": -1,
+  "confidence": 0.54,
+  "mentions": 2,
+  "note": "Лифты медленные, в час пик очередь.",
+  "months": "",
+  "sources": [
+   "https://vietnamspot.ru/blog/vesna-nha-trang"
+  ],
+  "seen_from": "2026-06",
+  "seen_to": "2026-10",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "sand",
+  "value": 1,
+  "confidence": 0.34,
+  "mentions": 1,
+  "note": "Вход мелкий и песчаный, но советуют обувь для воды.",
+  "months": "",
+  "sources": [
+   "https://tophotels.ru/review/2796243"
+  ],
+  "seen_from": "2026-07",
+  "seen_to": "2026-07",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "snork",
+  "value": 1,
+  "confidence": 0.34,
+  "mentions": 1,
+  "note": "Четыре понтона, маски и жилеты дают бесплатно.",
+  "months": "",
+  "sources": [
+   "https://tophotels.ru/review/2796243"
+  ],
+  "seen_from": "2026-07",
+  "seen_to": "2026-07",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "quiet",
+  "value": -1,
+  "confidence": 0.78,
+  "mentions": 3,
+  "note": "Музыка почти до полуночи, на звукоизоляцию жалуются.",
+  "months": "",
+  "sources": [
+   "https://tophotels.ru/review/2796243",
+   "https://www.tripadvisor.com/Hotel_Review-d27701784.html"
+  ],
+  "seen_from": "2026-07",
+  "seen_to": "2026-12",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "pool",
+  "value": -1,
+  "confidence": 0.54,
+  "mentions": 2,
+  "note": "В ноябре вода холодная: главные бассейны начали греть около 6 ноября.",
+  "months": "11",
+  "sources": [
+   "https://www.tripadvisor.com/Hotel_Review-d27701784.html"
+  ],
+  "seen_from": "2026-11",
+  "seen_to": "2026-11",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "slides",
+  "value": 1,
+  "confidence": 0.65,
+  "mentions": 4,
+  "note": "Аквапарк хвалят, в ноябре вода в нём холодная.",
+  "months": "11",
+  "sources": [
+   "https://tophotels.ru/review/2796243",
+   "https://www.tripadvisor.com/Hotel_Review-d27701784.html"
+  ],
+  "seen_from": "2026-07",
+  "seen_to": "2026-11",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "club",
+  "value": 1,
+  "confidence": 0.54,
+  "mentions": 2,
+  "note": "Клуб большой, занятия хвалят.",
+  "months": "",
+  "sources": [
+   "https://www.tripadvisor.com/Hotel_Review-d27701784.html"
+  ],
+  "seen_from": "2026-11",
+  "seen_to": "2026-12",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "food",
+  "value": 0,
+  "confidence": 0.93,
+  "mentions": 9,
+  "note": "Рестораны по записи хвалят, про общий буфет спорят: очереди и однообразие.",
+  "months": "",
+  "sources": [
+   "https://tophotels.ru/review/2796243",
+   "https://www.tripadvisor.com/Hotel_Review-d27701784.html"
+  ],
+  "seen_from": "2026-07",
+  "seen_to": "2026-12",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "easy",
+  "value": -1,
+  "confidence": 0.87,
+  "mentions": 4,
+  "note": "Территория огромная, электрокары переполнены, ждать до получаса.",
+  "months": "",
+  "sources": [
+   "https://tophotels.ru/review/2796243",
+   "https://www.tripadvisor.com/Hotel_Review-d27701784.html"
+  ],
+  "seen_from": "2026-07",
+  "seen_to": "2026-11",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "fresh",
+  "value": 0,
+  "confidence": 0.71,
+  "mentions": 5,
+  "note": "Номера новые и просторные, но пишут о поломках и слабом напоре.",
+  "months": "",
+  "sources": [
+   "https://www.tripadvisor.com/Hotel_Review-d27701784.html"
+  ],
+  "seen_from": "2026-11",
+  "seen_to": "2026-12",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "transfer",
+  "value": 1,
+  "confidence": 0.34,
+  "mentions": 1,
+  "note": "От аэропорта около пяти минут.",
+  "months": "",
+  "sources": [
+   "https://tophotels.ru/review/2796243"
+  ],
+  "seen_from": "2026-07",
+  "seen_to": "2026-07",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "wifi",
+  "value": 1,
+  "confidence": 0.34,
+  "mentions": 1,
+  "note": "Интернет работал в номере, у бассейна и на пляже.",
+  "months": "",
+  "sources": [
+   "https://tophotels.ru/review/2796243"
+  ],
+  "seen_from": "2026-07",
+  "seen_to": "2026-07",
+  "updated": "2026-12-25"
+ },
+ {
+  "hotel_id": "rixos-radamis-sharm",
+  "feature": "teen",
+  "value": 0,
+  "confidence": 0.54,
+  "mentions": 2,
+  "note": "Подростку есть чем заняться, но аниматоров мало.",
+  "months": "",
+  "sources": [
+   "https://tophotels.ru/review/2796243"
+  ],
+  "seen_from": "2026-07",
+  "seen_to": "2026-07",
+  "updated": "2026-12-25"
+ }
+]
