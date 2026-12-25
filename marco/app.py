@@ -136,7 +136,7 @@ def job_tours():
 
 
 def job_forward():
-    """Передаёт заявки в прежний приём Google. Если Google не ответил, заявка не теряется: до 20 повторов."""
+    """Приложение отправляет заявку в Google само, сюда попадают только те, что не дошли. До 20 повторов."""
     if not FORWARD:
         return
     for r in rows("SELECT id, payload, tries FROM leads WHERE forwarded='ждёт' AND tries < 20 ORDER BY id LIMIT 20"):
@@ -147,7 +147,7 @@ def job_forward():
                 ok = json.loads(x.read()).get("ok") is True
         except Exception as e:
             if r["tries"] == 0:
-                log("заявка в Google", False, 0, type(e).__name__)
+                log("заявка в Google", False, 0, f"{type(e).__name__}: {getattr(e, 'reason', e)}")
         with db() as c:
             c.execute("UPDATE leads SET forwarded=?, tries=tries+1 WHERE id=?", ("передана" if ok else "ждёт", r["id"]))
 
@@ -374,7 +374,7 @@ def tours(place: str = "", month: int | None = None, nights: str = "", adults: i
 
 @app.post("/api/leads")
 async def lead(req: Request):
-    """Тот же формат, что у прежнего приёма в Google: приложение можно переключать между ними одной строкой."""
+    """Тот же формат, что у приёма в Google. Приложение шлёт заявку в Google и копию сюда: sent=да - дошла, sent=нет - передать должен сервер."""
     limit(req, "lead", 12, 3600)
     d = await body(req)
     r = dict(tour=clean(d.get("tour"), 60), name=clean(d.get("name"), 100), phone=clean(d.get("phone"), 30), people=clean(d.get("people"), 10), comment=clean(d.get("comment"), 1000),
@@ -384,7 +384,8 @@ async def lead(req: Request):
     m = re.search(r"Откуда: ([A-Za-z0-9-]{1,40})", r["comment"])
     keep = {k: d.get(k, "") for k in ("tour", "tour_id", "name", "phone", "people", "comment", "tg_id", "tg_username", "init_data")}
     with db() as c:
-        c.execute("INSERT INTO leads(created,src,payload," + ",".join(r) + ") VALUES(?,?,?," + ",".join("?" * len(r)) + ")", (now(), m[1] if m else "", json.dumps(keep, ensure_ascii=False), *r.values()))
+        c.execute("INSERT INTO leads(created,src,forwarded,payload," + ",".join(r) + ") VALUES(?,?,?,?," + ",".join("?" * len(r)) + ")",
+                  (now(), m[1] if m else "", "передана" if d.get("sent") == "да" else "ждёт", json.dumps(keep, ensure_ascii=False), *r.values()))
     return {"ok": True}
 
 
@@ -586,8 +587,9 @@ def export(req: Request, table: str, form: str = "json"):
 
 @app.get("/config.js")
 def config():
-    """Настройки приложения на этом сервере: заявки, туры и события идут сюда же."""
-    return PlainTextResponse("window.MARCO_API='/api/leads';\nwindow.MARCO_TOURS_API='/api/tours';\nwindow.MARCO_EVENTS='/api/events';\n", media_type="text/javascript; charset=utf-8", headers={"Cache-Control": "no-cache"})
+    """Настройки приложения: заявка идёт прямо в Google, как и раньше, а копия, туры и события - на этот сервер."""
+    api, copy = (FORWARD, "/api/leads") if FORWARD else ("/api/leads", "")
+    return PlainTextResponse(f"window.MARCO_API={json.dumps(api)};\nwindow.MARCO_COPY={json.dumps(copy)};\nwindow.MARCO_TOURS_API='/api/tours';\nwindow.MARCO_EVENTS='/api/events';\n", media_type="text/javascript; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
 
 if APP_DIR.exists():

@@ -140,14 +140,21 @@
 
   function send(lead) {
     var user = (inTg && tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
+    var data = {
+      tour: lead.tour, tour_id: lead.tour_id, name: lead.name, phone: lead.phone, people: lead.people, comment: lead.comment,
+      tg_id: user.id || '', tg_username: user.username || '', init_data: inTg ? tg.initData : ''
+    };
+    // Копия для нашей базы: дошла ли заявка до таблицы. Если не дошла, сервер повторит сам
+    function keep(sent) {
+      if (!window.MARCO_COPY) return;
+      var body = JSON.stringify(Object.assign({ sent: sent }, data));
+      try { if (!(navigator.sendBeacon && navigator.sendBeacon(window.MARCO_COPY, body))) fetch(window.MARCO_COPY, { method: 'POST', body: body, keepalive: true }); } catch (e) { /* копия не важнее заявки */ }
+    }
     return fetch(API, {
-      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        tour: lead.tour, tour_id: lead.tour_id, name: lead.name, phone: lead.phone, people: lead.people, comment: lead.comment,
-        tg_id: user.id || '', tg_username: user.username || '', init_data: inTg ? tg.initData : ''
-      })
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(data)
     }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
-      .then(function (d) { if (!d || !d.ok) throw new Error('rejected'); return d; });
+      .then(function (d) { if (!d || !d.ok) throw new Error('rejected'); keep('да'); return d; })
+      .catch(function (e) { keep('нет'); throw e; });
   }
 
   function renderDone() {
