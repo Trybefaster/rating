@@ -11,6 +11,7 @@
   "bot_url": "https://t.me/marco_exotic_bot",
   "picker_url": "https://marco.panpro.agency/",
   "author": "Редакция Marco Travel",
+  "metrika_id": 115829406,
   "rubrics": [
     {"slug": "kuda-letet", "title": "Куда лететь", "description": "Направления из Алматы по месяцам и сезонам: где сейчас тепло, сколько лететь и нужна ли виза."},
     {"slug": "vybor-tura", "title": "Выбор тура", "description": "Как сравнивать туры, из чего складывается цена и где проходит граница между экономией и риском."},

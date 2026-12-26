@@ -322,6 +322,21 @@ def crumbs_ld(items):
                                 for n, (name, url) in enumerate(items, 1)]}
 
 
+def metrika():
+    """Счетчик Яндекс Метрики. Номер лежит в site.json (metrika_id); без номера код не ставится."""
+    mid = SITE.get("metrika_id")
+    if not mid:
+        return ""
+    return ('<!-- Yandex.Metrika counter -->\n<script type="text/javascript">window.MARCO_MID=%(id)d;'
+            '(function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};m[i].l=1*new Date();'
+            'for(var j=0;j<document.scripts.length;j++){if(document.scripts[j].src===r){return;}}'
+            'k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)})'
+            '(window,document,"script","https://mc.yandex.ru/metrika/tag.js?id=%(id)d","ym");'
+            'ym(%(id)d,"init",{ssr:true,clickmap:true,ecommerce:"dataLayer",referrer:document.referrer,url:location.href,accurateTrackBounce:true,trackLinks:true});</script>\n'
+            '<noscript><div><img src="https://mc.yandex.ru/watch/%(id)d" style="position:absolute;left:-9999px;" alt=""></div></noscript>\n'
+            '<!-- /Yandex.Metrika counter -->\n') % {"id": int(mid)}
+
+
 def page(*, title, description, path, body, ld=(), og_type="website", image="/og/default.png",
          extra_head="", noindex=False, rubric=""):
     url = BASE + path
@@ -354,7 +369,7 @@ def page(*, title, description, path, body, ld=(), og_type="website", image="/og
 <link rel="alternate" type="application/rss+xml" title="{esc(SITE['title'])}" href="/feed.xml">
 <link rel="stylesheet" href="/style.css">
 {extra_head}{''.join(jsonld(x) for x in ld)}
-</head>
+{metrika()}</head>
 <body>
 <header class="top"><div class="in">
 <a class="logo" href="/">{LOGO}<span><b>Marco</b> Журнал путешественника</span></a>

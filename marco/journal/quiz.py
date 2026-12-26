@@ -42,7 +42,7 @@ def share(base, key):
 
 def test_body(esc):
     qs = json.dumps([{"q": q["q"], "a": q["a"]} for q in T["questions"]], ensure_ascii=False)
-    js = """(function(){var Q=%s,K=%s,box=document.getElementById('quiz'),i=0,got=[];
+    js = """(function(){var Q=%s,K=%s,box=document.getElementById('quiz'),i=0,got=[],st=0;
 function el(t,c,x){var n=document.createElement(t);if(c)n.className=c;if(x)n.textContent=x;return n}
 function end(){var s={},last={};got.forEach(function(a,n){var w=Q[n].a[a][1];for(var k in w){s[k]=(s[k]||0)+w[k];last[k]=n}});
 var best=K.filter(function(k){return s[k]}).sort(function(a,b){return s[b]-s[a]||last[b]-last[a]})[0];
@@ -51,7 +51,7 @@ if(window.MARCO_GO)MARCO_GO(best);else location.href='/%s/'+best+'/#moj'}
 function show(){box.textContent='';var q=Q[i],bar=box.appendChild(el('div','bar'));bar.setAttribute('role','img');bar.setAttribute('aria-label','Вопрос '+(i+1)+' из '+Q.length);
 Q.forEach(function(_,n){bar.appendChild(el('i',n<=i?'on':''))});
 var h=box.appendChild(el('h2','',q.q));h.tabIndex=-1;
-q.a.forEach(function(a,n){var b=box.appendChild(el('button','',a[0]));b.type='button';b.onclick=function(){got[i]=n;i++;if(i<Q.length)show();else end()}});
+q.a.forEach(function(a,n){var b=box.appendChild(el('button','',a[0]));b.type='button';b.onclick=function(){if(!st&&window.ym&&window.MARCO_MID){st=1;ym(MARCO_MID,'reachGoal','quiz_start')}got[i]=n;i++;if(i<Q.length)show();else end()}});
 if(i){var p=box.appendChild(el('button','undo','Назад'));p.type='button';p.onclick=function(){i--;show()}}
 if(i)h.focus({preventScroll:true})}
 show()})();""" % (qs, json.dumps(list(T["types"])), SLUG)
@@ -76,4 +76,5 @@ def result_body(key, esc, tg, web, base):
 <p><a class="btn" href="{tg(code)}" rel="noopener">Открыть этот курорт в подборщике</a> <a class="side" href="{web(code)}" rel="noopener">Без Telegram, в браузере</a></p>
 {share(base, key)}
 <p><a href="/{SLUG}/">Пройти тест</a>, если это результат друга, а не ваш.</p>
-</div></div>"""
+</div></div>
+<script data-keep>if(location.hash==='#moj'&&window.ym&&window.MARCO_MID)ym(MARCO_MID,'reachGoal','quiz_done')</script>"""
